@@ -75,17 +75,7 @@ export function useWebSocket(): UseWebSocketReturn {
 
         switch (msg.type) {
           case 'CONNECTED':
-            // Already logged, re-login
-            if (playerRef.current && !loggedIn) {
-              ws.send(JSON.stringify({
-                type: 'LOGIN',
-                data: {
-                  playerId: playerRef.current.id,
-                  playerName: playerRef.current.name,
-                  balance: playerRef.current.balance
-                }
-              }));
-            }
+            // Server sends CONNECTED - we already login on open, so ignore
             break;
 
           case 'LOGGED_IN':
@@ -180,7 +170,7 @@ export function useWebSocket(): UseWebSocketReturn {
     ws.onerror = (error) => {
       console.error('[WS] Error:', error);
     };
-  }, [loggedIn]);
+  }, []);
 
   // Connect on mount
   useEffect(() => {

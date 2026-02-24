@@ -30,10 +30,14 @@ export default function LobbyPage({
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    if (loggedIn) {
-      onRefreshRooms();
+    if (connected && loggedIn) {
+      // Small delay to ensure connection is stable
+      const timer = setTimeout(() => {
+        onRefreshRooms();
+      }, 100);
+      return () => clearTimeout(timer);
     }
-  }, [loggedIn, onRefreshRooms]);
+  }, [connected, loggedIn, onRefreshRooms]);
 
   const handleRefresh = () => {
     setRefreshing(true);
