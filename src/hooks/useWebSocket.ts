@@ -34,6 +34,7 @@ export function useWebSocket(): UseWebSocketReturn {
   const wsRef = useRef<WebSocket | null>(null);
   const playerRef = useRef<PlayerData | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shouldReconnectRef = useRef(true);
 
   const [connected, setConnected] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
@@ -45,8 +46,13 @@ export function useWebSocket(): UseWebSocketReturn {
   const [dealerCards, setDealerCards] = useState<Card[]>([]);
 
   const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) return;
+    // Don't create new connection if one is open or connecting
+    if (wsRef.current?.readyState === WebSocket.OPEN ||
+        wsRef.current?.readyState === WebSocket.CONNECTING) {
+      return;
+    }
 
+    console.log('[WS] Creating new connection...');
     const ws = new WebSocket(`${WS_URL}/ws/blackjack`);
     wsRef.current = ws;
 
@@ -161,10 +167,12 @@ export function useWebSocket(): UseWebSocketReturn {
       setConnected(false);
       setLoggedIn(false);
 
-      // Reconnect after 2 seconds
-      reconnectTimeoutRef.current = setTimeout(() => {
-        connect();
-      }, 2000);
+      // Only reconnect if not intentionally closed
+      if (shouldReconnectRef.current) {
+        reconnectTimeoutRef.current = setTimeout(() => {
+          connect();
+        }, 2000);
+      }
     };
 
     ws.onerror = (error) => {
@@ -174,6 +182,7 @@ export function useWebSocket(): UseWebSocketReturn {
 
   // Connect on mount
   useEffect(() => {
+    shouldReconnectRef.current = true;
     connect();
 
     // Heartbeat
@@ -184,6 +193,7 @@ export function useWebSocket(): UseWebSocketReturn {
     }, 30000);
 
     return () => {
+      shouldReconnectRef.current = false;
       clearInterval(heartbeat);
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
@@ -195,8 +205,10 @@ export function useWebSocket(): UseWebSocketReturn {
   const send = useCallback((msg: WSMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
+      return true;
     } else {
-      setLastError('Not connected');
+      console.error('[Blackjack] Error: Not connected, readyState:', wsRef.current?.readyState);
+      return false;
     }
   }, []);
 
