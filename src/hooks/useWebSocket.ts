@@ -1,0 +1,281 @@
+/**
+ * WebSocket Hook for Blackjack
+ * Version: 1.0.0
+ */
+
+import { useRef, useCallback, useEffect, useState } from 'react';
+import type { WSMessage, PlayerData, RoomState, RoomListItem, GameResult, Card } from '../types';
+
+const WS_URL = import.meta.env.VITE_WS_URL || 'wss://love-letter-server-production.up.railway.app';
+
+interface UseWebSocketReturn {
+  connected: boolean;
+  loggedIn: boolean;
+  room: RoomState | null;
+  rooms: RoomListItem[];
+  results: GameResult[] | null;
+  lastError: string | null;
+  lastCard: Card | null;
+  dealerCards: Card[];
+  // Actions
+  login: (player: PlayerData) => void;
+  createRoom: (settings?: Partial<{ minBet: number; maxBet: number; maxPlayers: number }>) => void;
+  joinRoom: (roomId: string) => void;
+  leaveRoom: () => void;
+  getRooms: () => void;
+  startBetting: () => void;
+  placeBet: (amount: number) => void;
+  hit: () => void;
+  stand: () => void;
+  double: () => void;
+}
+
+export function useWebSocket(): UseWebSocketReturn {
+  const wsRef = useRef<WebSocket | null>(null);
+  const playerRef = useRef<PlayerData | null>(null);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [connected, setConnected] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [room, setRoom] = useState<RoomState | null>(null);
+  const [rooms, setRooms] = useState<RoomListItem[]>([]);
+  const [results, setResults] = useState<GameResult[] | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [lastCard, setLastCard] = useState<Card | null>(null);
+  const [dealerCards, setDealerCards] = useState<Card[]>([]);
+
+  const connect = useCallback(() => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) return;
+
+    const ws = new WebSocket(`${WS_URL}/ws/blackjack`);
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      console.log('[WS] Connected');
+      setConnected(true);
+      setLastError(null);
+
+      // Re-login if we have player data
+      if (playerRef.current) {
+        ws.send(JSON.stringify({
+          type: 'LOGIN',
+          data: {
+            playerId: playerRef.current.id,
+            playerName: playerRef.current.name,
+            balance: playerRef.current.balance
+          }
+        }));
+      }
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg: WSMessage = JSON.parse(event.data);
+        console.log('[WS] Message:', msg.type, msg);
+
+        switch (msg.type) {
+          case 'CONNECTED':
+            // Already logged, re-login
+            if (playerRef.current && !loggedIn) {
+              ws.send(JSON.stringify({
+                type: 'LOGIN',
+                data: {
+                  playerId: playerRef.current.id,
+                  playerName: playerRef.current.name,
+                  balance: playerRef.current.balance
+                }
+              }));
+            }
+            break;
+
+          case 'LOGGED_IN':
+            setLoggedIn(true);
+            break;
+
+          case 'ROOM_CREATED':
+          case 'ROOM_JOINED':
+            if (msg.room) {
+              setRoom(msg.room);
+              setResults(null);
+            }
+            break;
+
+          case 'LEFT_ROOM':
+            setRoom(null);
+            setResults(null);
+            setLastCard(null);
+            setDealerCards([]);
+            break;
+
+          case 'ROOM_LIST':
+            setRooms(msg.rooms || []);
+            break;
+
+          case 'PLAYER_JOINED':
+          case 'PLAYER_LEFT':
+          case 'BETTING_STARTED':
+          case 'BET_PLACED':
+          case 'CARDS_DEALT':
+          case 'YOUR_TURN':
+          case 'PLAYER_STAND':
+          case 'ROUND_RESET':
+            if (msg.room) {
+              setRoom(msg.room);
+              if (msg.type === 'ROUND_RESET') {
+                setResults(null);
+                setLastCard(null);
+                setDealerCards([]);
+              }
+            }
+            break;
+
+          case 'PLAYER_HIT':
+          case 'PLAYER_DOUBLE':
+            if (msg.room) setRoom(msg.room);
+            if (msg.card) setLastCard(msg.card);
+            break;
+
+          case 'DEALER_TURN':
+            if (msg.room) setRoom(msg.room);
+            if (msg.drawnCards) setDealerCards(msg.drawnCards);
+            break;
+
+          case 'GAME_RESULT':
+            if (msg.room) setRoom(msg.room);
+            if (msg.results) setResults(msg.results);
+            // Update local player balance
+            if (playerRef.current && msg.room) {
+              const me = msg.room.players.find(p => p.id === playerRef.current?.id);
+              if (me) {
+                playerRef.current.balance = me.balance;
+              }
+            }
+            break;
+
+          case 'ERROR':
+            setLastError(msg.message || 'Unknown error');
+            setTimeout(() => setLastError(null), 3000);
+            break;
+
+          case 'PONG':
+            // Heartbeat response
+            break;
+        }
+      } catch (err) {
+        console.error('[WS] Parse error:', err);
+      }
+    };
+
+    ws.onclose = () => {
+      console.log('[WS] Disconnected');
+      setConnected(false);
+      setLoggedIn(false);
+
+      // Reconnect after 2 seconds
+      reconnectTimeoutRef.current = setTimeout(() => {
+        connect();
+      }, 2000);
+    };
+
+    ws.onerror = (error) => {
+      console.error('[WS] Error:', error);
+    };
+  }, [loggedIn]);
+
+  // Connect on mount
+  useEffect(() => {
+    connect();
+
+    // Heartbeat
+    const heartbeat = setInterval(() => {
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'PING' }));
+      }
+    }, 30000);
+
+    return () => {
+      clearInterval(heartbeat);
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+      }
+      wsRef.current?.close();
+    };
+  }, [connect]);
+
+  const send = useCallback((msg: WSMessage) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(msg));
+    } else {
+      setLastError('Not connected');
+    }
+  }, []);
+
+  const login = useCallback((player: PlayerData) => {
+    playerRef.current = player;
+    send({
+      type: 'LOGIN',
+      data: {
+        playerId: player.id,
+        playerName: player.name,
+        balance: player.balance
+      }
+    });
+  }, [send]);
+
+  const createRoom = useCallback((settings?: Partial<{ minBet: number; maxBet: number; maxPlayers: number }>) => {
+    send({ type: 'CREATE_ROOM', data: { settings } });
+  }, [send]);
+
+  const joinRoom = useCallback((roomId: string) => {
+    send({ type: 'JOIN_ROOM', data: { roomId } });
+  }, [send]);
+
+  const leaveRoom = useCallback(() => {
+    send({ type: 'LEAVE_ROOM' });
+  }, [send]);
+
+  const getRooms = useCallback(() => {
+    send({ type: 'GET_ROOMS' });
+  }, [send]);
+
+  const startBetting = useCallback(() => {
+    send({ type: 'START_BETTING' });
+  }, [send]);
+
+  const placeBet = useCallback((amount: number) => {
+    send({ type: 'PLACE_BET', data: { amount } });
+  }, [send]);
+
+  const hit = useCallback(() => {
+    send({ type: 'HIT' });
+  }, [send]);
+
+  const stand = useCallback(() => {
+    send({ type: 'STAND' });
+  }, [send]);
+
+  const double = useCallback(() => {
+    send({ type: 'DOUBLE' });
+  }, [send]);
+
+  return {
+    connected,
+    loggedIn,
+    room,
+    rooms,
+    results,
+    lastError,
+    lastCard,
+    dealerCards,
+    login,
+    createRoom,
+    joinRoom,
+    leaveRoom,
+    getRooms,
+    startBetting,
+    placeBet,
+    hit,
+    stand,
+    double
+  };
+}
