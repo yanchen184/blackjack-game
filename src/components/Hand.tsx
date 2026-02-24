@@ -25,7 +25,7 @@ export default function Hand({ cards, value, label, isDealer = false, size = 'md
       <div className="flex items-center gap-1">
         {cards.map((card, index) => (
           <div
-            key={`${card.suit}-${card.rank}-${index}`}
+            key={card.hidden ? `hidden-${index}` : `${card.suit}-${card.rank}-${index}`}
             className="transition-transform hover:-translate-y-1"
             style={{ marginLeft: index > 0 ? (size === 'sm' ? '-20px' : '-30px') : 0 }}
           >

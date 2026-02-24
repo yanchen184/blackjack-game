@@ -104,7 +104,7 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
       )}
 
       {/* Hand */}
-      {player.hand.length > 0 && (
+      {player.hand?.length > 0 && (
         <div className="mb-3">
           <Hand
             cards={player.hand}

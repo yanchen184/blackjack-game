@@ -92,7 +92,7 @@ export default function GamePage({
         <div className="bg-gradient-to-b from-green-900/40 to-green-800/30 rounded-xl p-6 mb-6 border border-green-700/30">
           <div className="text-center">
             <p className="text-slate-300 text-sm mb-2">DEALER</p>
-            {room.dealer.hand.length > 0 ? (
+            {room.dealer?.hand?.length > 0 ? (
               <Hand
                 cards={room.dealer.hand}
                 value={room.dealer.hidden ? undefined : room.dealer.handValue}
