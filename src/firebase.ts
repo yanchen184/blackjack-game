@@ -16,13 +16,13 @@ import {
 // Firebase 配置
 // 注意：這些是公開的 Firebase 配置，不是 API 密鑰
 const firebaseConfig = {
-  apiKey: "AIzaSyB6WEsN97xZ8lXYJzJpkA3BZzLqJKnYYKs",
+  apiKey: "AIzaSyAZHMEfxWQGIFcNgCDTo8ojzpT0-6m4LWQ",
   authDomain: "game-hub-d2bbf.firebaseapp.com",
   databaseURL: "https://game-hub-d2bbf-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "game-hub-d2bbf",
   storageBucket: "game-hub-d2bbf.firebasestorage.app",
-  messagingSenderId: "1030331107877",
-  appId: "1:1030331107877:web:f9e2a0c8d5c8f0a0d8e8f0"
+  messagingSenderId: "514239851011",
+  appId: "1:514239851011:web:11eab17de4eb7395217c36"
 };
 
 // 初始化 Firebase
