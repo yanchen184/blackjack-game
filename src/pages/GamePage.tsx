@@ -39,17 +39,17 @@ export default function GamePage({
   const getPhaseText = () => {
     switch (room.phase) {
       case 'waiting':
-        return 'Waiting for players...';
+        return '等待玩家中...';
       case 'betting':
-        return 'Place your bets!';
+        return '請下注！';
       case 'dealing':
-        return 'Dealing cards...';
+        return '發牌中...';
       case 'playing':
-        return isMyTurn ? 'Your turn!' : `${room.players[room.currentPlayerIndex]?.name}'s turn`;
+        return isMyTurn ? '輪到你了！' : `${room.players[room.currentPlayerIndex]?.name} 的回合`;
       case 'dealer':
-        return 'Dealer is playing...';
+        return '莊家回合...';
       case 'result':
-        return 'Round complete!';
+        return '本局結束！';
       default:
         return '';
     }
@@ -65,11 +65,11 @@ export default function GamePage({
               onClick={onLeaveRoom}
               className="text-slate-400 hover:text-white transition-colors"
             >
-              &larr; Leave
+              &larr; 離開
             </button>
             <div>
-              <h1 className="text-white font-bold">Room {room.id}</h1>
-              <p className="text-slate-400 text-sm">Round {room.roundNumber}</p>
+              <h1 className="text-white font-bold">房間 {room.id}</h1>
+              <p className="text-slate-400 text-sm">第 {room.roundNumber} 局</p>
             </div>
           </div>
 
@@ -91,7 +91,7 @@ export default function GamePage({
         {/* Dealer section */}
         <div className="bg-gradient-to-b from-green-900/40 to-green-800/30 rounded-xl p-6 mb-6 border border-green-700/30">
           <div className="text-center">
-            <p className="text-slate-300 text-sm mb-2">DEALER</p>
+            <p className="text-slate-300 text-sm mb-2">莊家</p>
             {room.dealer?.hand?.length > 0 ? (
               <Hand
                 cards={room.dealer.hand}
@@ -101,7 +101,7 @@ export default function GamePage({
               />
             ) : (
               <div className="h-28 flex items-center justify-center text-slate-500">
-                Waiting for cards...
+                等待發牌...
               </div>
             )}
           </div>
@@ -127,7 +127,7 @@ export default function GamePage({
               key={`empty-${i}`}
               className="bg-slate-800/30 rounded-xl p-4 border border-dashed border-slate-700 flex items-center justify-center min-h-[200px]"
             >
-              <span className="text-slate-600">Empty</span>
+              <span className="text-slate-600">空位</span>
             </div>
           ))}
         </div>
@@ -141,7 +141,7 @@ export default function GamePage({
                 onClick={onStartBetting}
                 className="px-8 py-4 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-bold text-xl rounded-xl transition-all shadow-lg shadow-green-500/25"
               >
-                Start Round
+                開始遊戲
               </button>
             </div>
           )}
@@ -149,7 +149,7 @@ export default function GamePage({
           {/* Waiting phase - Not host */}
           {room.phase === 'waiting' && !isHost && (
             <div className="text-center">
-              <p className="text-slate-400">Waiting for host to start the round...</p>
+              <p className="text-slate-400">等待房主開始遊戲...</p>
             </div>
           )}
 
@@ -167,9 +167,9 @@ export default function GamePage({
           {room.phase === 'betting' && me?.isReady && (
             <div className="text-center">
               <p className="text-green-400 font-bold text-xl mb-2">
-                Bet placed: ${me.bet}
+                已下注: ${me.bet}
               </p>
-              <p className="text-slate-400">Waiting for other players...</p>
+              <p className="text-slate-400">等待其他玩家...</p>
             </div>
           )}
 
@@ -180,20 +180,20 @@ export default function GamePage({
                 onClick={onHit}
                 className="px-8 py-4 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-bold text-xl rounded-xl transition-all shadow-lg shadow-blue-500/25"
               >
-                HIT
+                要牌
               </button>
               <button
                 onClick={onStand}
                 className="px-8 py-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-900 font-bold text-xl rounded-xl transition-all shadow-lg shadow-amber-500/25"
               >
-                STAND
+                停牌
               </button>
               {canDouble && (
                 <button
                   onClick={onDouble}
                   className="px-8 py-4 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white font-bold text-xl rounded-xl transition-all shadow-lg shadow-purple-500/25"
                 >
-                  DOUBLE
+                  加倍
                 </button>
               )}
             </div>
@@ -203,7 +203,7 @@ export default function GamePage({
           {room.phase === 'playing' && !isMyTurn && (
             <div className="text-center">
               <p className="text-slate-400">
-                Waiting for {room.players[room.currentPlayerIndex]?.name}...
+                等待 {room.players[room.currentPlayerIndex]?.name} 行動中...
               </p>
             </div>
           )}
@@ -211,32 +211,41 @@ export default function GamePage({
           {/* Dealer phase */}
           {room.phase === 'dealer' && (
             <div className="text-center">
-              <p className="text-slate-400 text-lg">Dealer is revealing cards...</p>
+              <p className="text-slate-400 text-lg">莊家翻牌中...</p>
             </div>
           )}
 
           {/* Result phase */}
           {room.phase === 'result' && (
             <div className="text-center">
-              <h3 className="text-2xl font-bold text-white mb-4">Round Complete!</h3>
+              <h3 className="text-2xl font-bold text-white mb-4">本局結束！</h3>
 
               {results && (
                 <div className="space-y-2 mb-6">
-                  {results.map(result => (
-                    <div
-                      key={result.playerId}
-                      className={`inline-block px-4 py-2 rounded-lg ${
-                        result.outcome === 'win' || result.outcome === 'blackjack'
-                          ? 'bg-green-500/20 text-green-400'
-                          : result.outcome === 'lose' || result.outcome === 'bust'
-                          ? 'bg-red-500/20 text-red-400'
-                          : 'bg-slate-500/20 text-slate-400'
-                      }`}
-                    >
-                      {result.playerName}: {result.outcome.toUpperCase()}
-                      {result.payout !== 0 && ` (${result.payout > 0 ? '+' : ''}$${result.payout})`}
-                    </div>
-                  ))}
+                  {results.map(result => {
+                    const outcomeText = {
+                      win: '贏了',
+                      lose: '輸了',
+                      push: '平手',
+                      blackjack: '21點！',
+                      bust: '爆牌'
+                    }[result.outcome] || result.outcome;
+                    return (
+                      <div
+                        key={result.playerId}
+                        className={`inline-block px-4 py-2 rounded-lg ${
+                          result.outcome === 'win' || result.outcome === 'blackjack'
+                            ? 'bg-green-500/20 text-green-400'
+                            : result.outcome === 'lose' || result.outcome === 'bust'
+                            ? 'bg-red-500/20 text-red-400'
+                            : 'bg-slate-500/20 text-slate-400'
+                        }`}
+                      >
+                        {result.playerName}: {outcomeText}
+                        {result.payout !== 0 && ` (${result.payout > 0 ? '+' : ''}$${result.payout})`}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -245,12 +254,12 @@ export default function GamePage({
                   onClick={onStartBetting}
                   className="px-8 py-4 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-bold text-xl rounded-xl transition-all shadow-lg shadow-green-500/25"
                 >
-                  Next Round
+                  下一局
                 </button>
               )}
 
               {!isHost && (
-                <p className="text-slate-400">Waiting for host to start next round...</p>
+                <p className="text-slate-400">等待房主開始下一局...</p>
               )}
             </div>
           )}
@@ -260,9 +269,9 @@ export default function GamePage({
       {/* Room info footer */}
       <footer className="bg-slate-900/80 border-t border-slate-700 p-2">
         <div className="max-w-6xl mx-auto flex justify-center gap-6 text-xs text-slate-500">
-          <span>Bet: ${room.settings.minBet} - ${room.settings.maxBet}</span>
-          <span>Players: {room.players.length}/{room.settings.maxPlayers}</span>
-          <span>Decks: {room.settings.numDecks}</span>
+          <span>下注: ${room.settings.minBet} - ${room.settings.maxBet}</span>
+          <span>玩家: {room.players.length}/{room.settings.maxPlayers}</span>
+          <span>牌組: {room.settings.numDecks}</span>
         </div>
       </footer>
     </div>

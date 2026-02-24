@@ -47,11 +47,11 @@ export default function LobbyPage({
 
   const getPhaseText = (phase: string) => {
     switch (phase) {
-      case 'waiting': return 'Waiting';
-      case 'betting': return 'Betting';
-      case 'playing': return 'Playing';
-      case 'dealer': return 'Dealer Turn';
-      case 'result': return 'Results';
+      case 'waiting': return '等待中';
+      case 'betting': return '下注中';
+      case 'playing': return '遊戲中';
+      case 'dealer': return '莊家回合';
+      case 'result': return '結算中';
       default: return phase;
     }
   };
@@ -74,10 +74,10 @@ export default function LobbyPage({
         <div className="flex justify-between items-center mb-8">
           <div>
             <h1 className="text-2xl font-bold text-white">
-              <span className="text-red-500">Black</span>jack
-              <span className="text-amber-400 ml-2">21</span>
+              <span className="text-red-500">21點</span>
+              <span className="text-amber-400 ml-2">Blackjack</span>
             </h1>
-            <p className="text-slate-400 text-sm">Lobby</p>
+            <p className="text-slate-400 text-sm">遊戲大廳</p>
           </div>
 
           <div className="flex items-center gap-4">
@@ -85,7 +85,7 @@ export default function LobbyPage({
             <div className="flex items-center gap-2">
               <div className={`w-2 h-2 rounded-full ${connected && loggedIn ? 'bg-green-500' : 'bg-red-500'}`} />
               <span className="text-slate-400 text-sm">
-                {connected && loggedIn ? 'Connected' : 'Connecting...'}
+                {connected && loggedIn ? '已連線' : '連線中...'}
               </span>
             </div>
 
@@ -99,7 +99,7 @@ export default function LobbyPage({
               onClick={onLogout}
               className="px-3 py-2 text-slate-400 hover:text-white transition-colors"
             >
-              Logout
+              登出
             </button>
           </div>
         </div>
@@ -111,7 +111,7 @@ export default function LobbyPage({
             disabled={!loggedIn}
             className="px-6 py-3 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-bold rounded-lg transition-all disabled:opacity-50 shadow-lg shadow-green-500/25"
           >
-            + Create Room
+            + 建立房間
           </button>
 
           <button
@@ -125,7 +125,7 @@ export default function LobbyPage({
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
             ) : (
-              'Refresh'
+              '重新整理'
             )}
           </button>
         </div>
@@ -133,13 +133,13 @@ export default function LobbyPage({
         {/* Room List */}
         <div className="bg-slate-800/50 backdrop-blur-sm rounded-2xl border border-slate-700 overflow-hidden">
           <div className="p-4 border-b border-slate-700">
-            <h2 className="text-white font-bold">Available Rooms ({rooms.length})</h2>
+            <h2 className="text-white font-bold">可加入房間 ({rooms.length})</h2>
           </div>
 
           {rooms.length === 0 ? (
             <div className="p-12 text-center">
-              <p className="text-slate-400 mb-2">No rooms available</p>
-              <p className="text-slate-500 text-sm">Create a room to start playing!</p>
+              <p className="text-slate-400 mb-2">目前沒有房間</p>
+              <p className="text-slate-500 text-sm">建立一個房間開始遊戲吧！</p>
             </div>
           ) : (
             <div className="divide-y divide-slate-700">
@@ -156,14 +156,14 @@ export default function LobbyPage({
                       </span>
                     </div>
                     <div className="text-slate-400 text-sm">
-                      Host: {room.hostName} • Bet: ${room.minBet} - ${room.maxBet}
+                      房主: {room.hostName} • 下注: ${room.minBet} - ${room.maxBet}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-4">
                     <div className="text-right">
                       <p className="text-white">{room.playerCount} / {room.maxPlayers}</p>
-                      <p className="text-slate-500 text-xs">players</p>
+                      <p className="text-slate-500 text-xs">玩家</p>
                     </div>
 
                     <button
@@ -171,7 +171,7 @@ export default function LobbyPage({
                       disabled={!loggedIn || room.playerCount >= room.maxPlayers || (room.phase !== 'waiting' && room.phase !== 'result')}
                       className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      Join
+                      加入
                     </button>
                   </div>
                 </div>
@@ -184,19 +184,19 @@ export default function LobbyPage({
         <div className="mt-6 grid grid-cols-4 gap-4">
           <div className="bg-slate-800/50 rounded-lg p-4 text-center">
             <p className="text-2xl font-bold text-white">{player.stats.totalGames}</p>
-            <p className="text-slate-400 text-sm">Games</p>
+            <p className="text-slate-400 text-sm">總場次</p>
           </div>
           <div className="bg-slate-800/50 rounded-lg p-4 text-center">
             <p className="text-2xl font-bold text-green-400">{player.stats.wins}</p>
-            <p className="text-slate-400 text-sm">Wins</p>
+            <p className="text-slate-400 text-sm">勝場</p>
           </div>
           <div className="bg-slate-800/50 rounded-lg p-4 text-center">
             <p className="text-2xl font-bold text-red-400">{player.stats.losses}</p>
-            <p className="text-slate-400 text-sm">Losses</p>
+            <p className="text-slate-400 text-sm">敗場</p>
           </div>
           <div className="bg-slate-800/50 rounded-lg p-4 text-center">
             <p className="text-2xl font-bold text-amber-400">{player.stats.blackjacks}</p>
-            <p className="text-slate-400 text-sm">Blackjacks</p>
+            <p className="text-slate-400 text-sm">21點</p>
           </div>
         </div>
       </div>

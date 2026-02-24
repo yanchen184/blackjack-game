@@ -16,19 +16,19 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
   const getStatusBadge = () => {
     switch (player.status) {
       case 'waiting':
-        return <span className="text-slate-400">Waiting</span>;
+        return <span className="text-slate-400">等待中</span>;
       case 'betting':
-        return <span className="text-amber-400">Betting...</span>;
+        return <span className="text-amber-400">下注中...</span>;
       case 'playing':
-        return <span className="text-blue-400">Playing</span>;
+        return <span className="text-blue-400">遊戲中</span>;
       case 'stand':
-        return <span className="text-green-400">Stand</span>;
+        return <span className="text-green-400">停牌</span>;
       case 'bust':
-        return <span className="text-red-400">BUST!</span>;
+        return <span className="text-red-400">爆牌！</span>;
       case 'blackjack':
-        return <span className="text-amber-400 font-bold">BLACKJACK!</span>;
+        return <span className="text-amber-400 font-bold">21點！</span>;
       case 'doubled':
-        return <span className="text-purple-400">Doubled</span>;
+        return <span className="text-purple-400">加倍</span>;
       default:
         return null;
     }
@@ -46,11 +46,11 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
     };
 
     const labels: Record<string, string> = {
-      win: 'WIN',
-      lose: 'LOSE',
-      push: 'PUSH',
-      blackjack: 'BLACKJACK!',
-      bust: 'BUST'
+      win: '贏了',
+      lose: '輸了',
+      push: '平手',
+      blackjack: '21點！',
+      bust: '爆牌'
     };
 
     return (
@@ -82,11 +82,11 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
         <div className="flex items-center gap-2">
           <span className={`font-bold ${player.isMe ? 'text-amber-400' : 'text-white'}`}>
             {player.name}
-            {player.isMe && <span className="text-xs ml-1">(You)</span>}
+            {player.isMe && <span className="text-xs ml-1">(你)</span>}
           </span>
           {isCurrentPlayer && (
             <span className="text-xs px-2 py-0.5 bg-green-500/20 text-green-400 rounded">
-              Turn
+              回合
             </span>
           )}
         </div>
@@ -98,7 +98,7 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
       {/* Bet */}
       {player.bet > 0 && (
         <div className="mb-3 text-center">
-          <span className="text-slate-400 text-xs">Bet: </span>
+          <span className="text-slate-400 text-xs">下注: </span>
           <span className="text-amber-400 font-bold">${player.bet}</span>
         </div>
       )}

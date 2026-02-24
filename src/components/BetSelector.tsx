@@ -43,14 +43,14 @@ export default function BetSelector({ minBet, maxBet, balance, onPlaceBet, disab
 
   return (
     <div className="bg-slate-800/80 rounded-xl p-6 border border-slate-700">
-      <h3 className="text-white font-bold text-lg mb-4 text-center">Place Your Bet</h3>
+      <h3 className="text-white font-bold text-lg mb-4 text-center">選擇下注金額</h3>
 
       {/* Current bet display */}
       <div className="text-center mb-6">
-        <p className="text-slate-400 text-sm mb-1">Current Bet</p>
+        <p className="text-slate-400 text-sm mb-1">目前下注</p>
         <p className="text-4xl font-bold text-amber-400">${selectedAmount}</p>
         <p className="text-slate-500 text-xs mt-1">
-          Min: ${minBet} • Max: ${maxBet}
+          最低: ${minBet} • 最高: ${maxBet}
         </p>
       </div>
 
@@ -75,20 +75,20 @@ export default function BetSelector({ minBet, maxBet, balance, onPlaceBet, disab
           disabled={disabled}
           className="flex-1 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-all disabled:opacity-50"
         >
-          Clear
+          清除
         </button>
         <button
           onClick={handlePlaceBet}
           disabled={disabled || selectedAmount < minBet || selectedAmount > balance}
           className="flex-1 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-900 font-bold rounded-lg transition-all disabled:opacity-50"
         >
-          Bet ${selectedAmount}
+          下注 ${selectedAmount}
         </button>
       </div>
 
       {/* Balance */}
       <p className="text-center text-slate-500 text-sm mt-4">
-        Balance: <span className="text-amber-400 font-bold">${balance.toLocaleString()}</span>
+        餘額: <span className="text-amber-400 font-bold">${balance.toLocaleString()}</span>
       </p>
     </div>
   );

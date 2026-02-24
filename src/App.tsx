@@ -10,7 +10,7 @@ import LoginPage from './pages/LoginPage';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 function App() {
   const [player, setPlayer] = useState<PlayerData | null>(null);

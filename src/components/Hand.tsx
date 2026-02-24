@@ -42,9 +42,9 @@ export default function Hand({ cards, value, label, isDealer = false, size = 'md
             ? 'bg-amber-500/20 text-amber-400'
             : 'bg-slate-700 text-white'
         }`}>
-          {value > 21 ? 'BUST' : value}
+          {value > 21 ? '爆牌' : value}
           {cards.length === 2 && value === 21 && !isDealer && (
-            <span className="ml-1 text-amber-400">BJ!</span>
+            <span className="ml-1 text-amber-400">21點!</span>
           )}
         </div>
       )}

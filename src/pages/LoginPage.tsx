@@ -20,7 +20,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     e.preventDefault();
 
     if (name.trim().length < 2) {
-      setError('Name must be at least 2 characters');
+      setError('名字至少需要 2 個字元');
       return;
     }
 
@@ -31,7 +31,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       const player = await loginPlayer(name.trim());
       onLogin(player);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(err instanceof Error ? err.message : '登入失敗');
     } finally {
       setLoading(false);
     }
@@ -43,25 +43,24 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
         {/* Logo */}
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold text-white mb-2">
-            <span className="text-red-500">Black</span>
-            <span className="text-white">jack</span>
-            <span className="text-amber-400 ml-2">21</span>
+            <span className="text-red-500">21點</span>
+            <span className="text-amber-400 ml-2">Blackjack</span>
           </h1>
-          <p className="text-slate-400">Multiplayer Card Game</p>
+          <p className="text-slate-400">多人線上撲克牌遊戲</p>
         </div>
 
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-8 shadow-xl border border-slate-700">
           <div className="mb-6">
             <label htmlFor="name" className="block text-slate-300 text-sm font-medium mb-2">
-              Enter your name
+              輸入你的名字
             </label>
             <input
               id="name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Your nickname"
+              placeholder="你的暱稱"
               maxLength={20}
               className="w-full px-4 py-3 bg-slate-900/50 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all"
               autoFocus
@@ -86,15 +85,15 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                 </svg>
-                Loading...
+                載入中...
               </span>
             ) : (
-              'Start Playing'
+              '開始遊戲'
             )}
           </button>
 
           <p className="mt-4 text-center text-slate-500 text-xs">
-            New players start with 1,000 coins
+            新玩家起始金額 1,000 元
           </p>
         </form>
 
