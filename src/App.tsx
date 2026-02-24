@@ -1,18 +1,20 @@
 /**
  * Blackjack 21 - Multiplayer Card Game
- * Version: 1.0.0
+ * Version: 2.0.0 - Google Login + Balance Sync
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import type { PlayerData, AppPage } from './types';
 import { useWebSocket } from './hooks/useWebSocket';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import LoginPage from './pages/LoginPage';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 
-const VERSION = '1.1.2';
+const VERSION = '2.0.0';
 
-function App() {
+function AppContent() {
+  const { loading: authLoading, signOut } = useAuth();
   const [player, setPlayer] = useState<PlayerData | null>(null);
   const [page, setPage] = useState<AppPage>('login');
 
@@ -48,10 +50,12 @@ function App() {
   }, [login]);
 
   // Handle logout
-  const handleLogout = useCallback(() => {
+  const handleLogout = useCallback(async () => {
+    // 同時登出 Firebase
+    await signOut();
     setPlayer(null);
     setPage('login');
-  }, []);
+  }, [signOut]);
 
   // Handle room creation
   const handleCreateRoom = useCallback(() => {
@@ -94,6 +98,18 @@ function App() {
       console.error('[Blackjack] Error:', lastError);
     }
   }, [lastError]);
+
+  // Show loading while checking auth state
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-4 border-amber-500 border-t-transparent mx-auto mb-4"></div>
+          <p className="text-slate-400">載入中...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
@@ -141,6 +157,14 @@ function App() {
         v{VERSION}
       </div>
     </div>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }
 
