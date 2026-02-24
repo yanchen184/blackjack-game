@@ -10,7 +10,7 @@ import LoginPage from './pages/LoginPage';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 
-const VERSION = '1.1.0';
+const VERSION = '1.1.2';
 
 function App() {
   const [player, setPlayer] = useState<PlayerData | null>(null);
@@ -71,6 +71,7 @@ function App() {
   // Navigate to game when room is joined
   useEffect(() => {
     if (room) {
+      console.log('[App] Room updated:', { phase: room.phase, roundNumber: room.roundNumber, players: room.players.map(p => ({ id: p.id, isReady: p.isReady })) });
       setPage('game');
     } else if (page === 'game') {
       setPage('lobby');
