@@ -2,7 +2,7 @@
 
 ## Purpose
 
-登入、餘額與戰績。測試替換了 Google 登入與 Firebase token 驗證，資料寫入本機的假資料庫。程式基準為前端 `d99d63a`、後端 `love-letter-server` `aeb2566`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+登入、餘額與戰績。測試替換了 Google 登入與 Firebase token 驗證，資料寫入本機的假資料庫。程式基準為本分支的前端，以及 `love-letter-server` 分支 `yanchen184/fix-blackjack-hub`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
 
 ## Requirements
 
@@ -20,26 +20,34 @@
 - **WHEN** 以 1000 元贏 10 元後重新登入
 - **THEN** 餘額為 1010
 
-### Requirement: 缺口：登入後畫面空白
-後端登入回應沒有戰績欄位，前端目前 SHALL 在登入後整頁空白。
+### Requirement: 登入後進入大廳
+登入回應 SHALL 包含戰績，登入後 SHALL 顯示大廳。
 
-#### Scenario: 正常登入（GAP-14）
-- **WHEN** 登入成功並進入大廳
-- **THEN** 讀取 `totalGames` 失敗，整頁空白
+#### Scenario: 正常登入（UI-01）
+- **WHEN** 登入成功
+- **THEN** 大廳顯示餘額與戰績
 
-### Requirement: 缺口：可改寫他人餘額
-WebSocket 登入不驗證身分，目前 SHALL 採用客戶端送來的玩家 ID 與餘額。
+### Requirement: 身分與餘額由後端決定
+WebSocket 登入 SHALL 只採用登入 token；玩家 ID 與餘額由後端查出。
 
-#### Scenario: 冒用 ID（GAP-07）
-- **WHEN** 以他人的 ID 與 500000 元登入，並贏 10 元
-- **THEN** 他人的餘額被存成 500010
+#### Scenario: 冒用 ID 與餘額（ACCT-03）
+- **WHEN** 登入時另外送出他人的 ID 與 500000 元
+- **THEN** 以 token 的身分登入，他人的餘額不變
 
-### Requirement: 缺口：字串下注使餘額錯誤
-下注沒有檢查型別，字串下注獲勝後餘額目前 SHALL 變成字串相接。
+#### Scenario: 沒有有效 token（ACCT-04）
+- **WHEN** 不帶 token 或 token 無效
+- **THEN** 登入失敗，不能進入遊戲
 
-#### Scenario: 下注 "100"（GAP-08）
-- **WHEN** 以 1000 元下注字串 `"100"` 並獲勝
-- **THEN** 餘額變成 `"1000100"`
+#### Scenario: log（ACCT-05）
+- **WHEN** 玩家登入
+- **THEN** log 不含 token
+
+### Requirement: 讀不到餘額時不能登入
+資料庫讀取失敗時 SHALL 拒絕登入，不給預設餘額。
+
+#### Scenario: 資料庫中斷（ACCT-06）
+- **WHEN** 資料庫回 503 時登入
+- **THEN** 登入失敗，原餘額不變
 
 ### Requirement: 缺口：勝場不增加
 結算後目前 SHALL 只增加總場次。
@@ -59,13 +67,14 @@ Google 登入失敗時，畫面目前 SHALL 不顯示錯誤。
 
 | 條件 | 證據 | 狀態 |
 |---|---|---|
-| ACCT-01、ACCT-02 | `tests/protocol.spec.ts` | 通過 |
-| GAP-02、GAP-07、GAP-08 | `tests/protocol.spec.ts` | 缺口已重現 |
-| GAP-14、GAP-16 | `tests/ui.spec.ts` | 缺口已重現 |
+| ACCT-01～ACCT-06 | `tests/protocol.spec.ts` | 通過 |
+| GAP-02 | `tests/protocol.spec.ts` | 缺口已重現 |
+| UI-01 | `tests/ui.spec.ts` | 通過 |
+| GAP-16 | `tests/ui.spec.ts` | 缺口已重現 |
 
 讀碼得出、未實測：
 
-- 登入時讀取資料庫失敗會給 1000 元，之後結算可能覆蓋真實餘額。
+- 同一帳號開多個連線時，較晚存入的餘額會覆蓋較早的；關閉舊連線會清掉新連線的登記。
 - 後端讀寫資料庫沒有帶認證；正式資料庫的規則沒有查。
 - 重新整理後會回到登入頁。
 - 登出不會離開房間，也不會關閉連線。

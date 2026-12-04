@@ -2,7 +2,7 @@
 
 ## Purpose
 
-開房、下注、輪流、結算與離開。賠付見 round-rules。程式基準為前端 `d99d63a`、後端 `love-letter-server` `aeb2566`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+開房、下注、輪流、結算與離開。賠付見 round-rules。程式基準為本分支的前端，以及 `love-letter-server` 分支 `yanchen184/fix-blackjack-hub`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
 
 ## Requirements
 
@@ -34,34 +34,44 @@ SHALL 只有房主能開始；下注須在 10～500 元與餘額內。
 - **WHEN** 回到等待後房主開始
 - **THEN** 進入第 2 局下注
 
+### Requirement: 下注金額
+下注 SHALL 是整數。
+
+#### Scenario: 字串或小數（ROOM-08）
+- **WHEN** 下注不是整數
+- **THEN** 拒絕，餘額不變
+
+### Requirement: 結算前不能開下一局
+從莊家回合開始到公布結果，後端 SHALL 拒絕開始下注；畫面 SHALL 在公布結果後才顯示「下一局」。
+
+#### Scenario: 太早開始（ROOM-05）
+- **WHEN** 結算完成前要求開始下注
+- **THEN** 拒絕並回傳原因，原局照常結算，Game Hub 繼續運作
+
+#### Scenario: 從畫面操作（UI-02）
+- **WHEN** 公布結果後按「下一局」
+- **THEN** 可以再玩完一局
+
+### Requirement: 立刻開新局
+結算後 5 秒內開的新局 SHALL 不受上一局的計時器影響。
+
+#### Scenario: 打完新局（ROOM-06）
+- **WHEN** 結算後馬上開始
+- **THEN** 新局可以打完
+
+### Requirement: 結算失敗
+莊家回合或結算出錯時 SHALL 取消該局，Game Hub 繼續運作。
+
+#### Scenario: 無牌可補（ROOM-07）
+- **WHEN** 莊家要補牌但牌組已空
+- **THEN** 該局取消，回到等待
+
 ### Requirement: 畫面流程
-登入回應含戰績時，畫面 SHALL 可從大廳玩到結算並顯示新餘額。
+玩家 SHALL 可從登入玩到結算，並看到新餘額。
 
 #### Scenario: 單人一局（UI-01）
-- **WHEN** 在測試中補上戰績欄位，再建房、下注、停牌並獲勝
+- **WHEN** 登入、建房、下注、停牌並獲勝
 - **THEN** 顯示「贏了 (+$10)」與 $1,010，之後回到等待
-
-### Requirement: 缺口：太早開下一局會停掉 Game Hub
-結算完成前收到開始下注，目前 SHALL 使整個 Game Hub 行程結束。同一行程的其他遊戲也會停止。
-
-#### Scenario: 翻牌後、結算前（GAP-03）
-- **WHEN** 莊家翻牌後立刻開始下注
-- **THEN** 行程結束，紀錄為 `Not in result phase`
-
-#### Scenario: 翻牌前（GAP-04）
-- **WHEN** 最後一位停牌後立刻開始下注
-- **THEN** 行程結束，紀錄為 `Not in dealer phase`
-
-#### Scenario: 從畫面操作（GAP-15）
-- **WHEN** 房主在「下一局」出現時立刻按下
-- **THEN** 行程結束
-
-### Requirement: 缺口：新局被清掉
-結算後 5 秒內開的新局，目前 SHALL 被上一局的計時器清掉。
-
-#### Scenario: 立刻開新局（GAP-05）
-- **WHEN** 結算後馬上開始並完成發牌
-- **THEN** 下注與手牌被清空，回到等待
 
 ### Requirement: 缺口：斷線後回不了牌局
 斷線的玩家目前 SHALL 被移出房間，重連後無法恢復。
@@ -104,14 +114,15 @@ SHALL 只有房主能開始；下注須在 10～500 元與餘額內。
 
 | 條件 | 證據 | 狀態 |
 |---|---|---|
-| ROOM-01～ROOM-04 | `tests/protocol.spec.ts` | 通過 |
-| UI-01 | `tests/ui.spec.ts` | 通過（補上戰績欄位） |
-| GAP-03～GAP-06、GAP-09～GAP-13 | `tests/protocol.spec.ts` | 缺口已重現 |
-| GAP-15、GAP-17 | `tests/ui.spec.ts` | 缺口已重現 |
+| ROOM-01～ROOM-08 | `tests/protocol.spec.ts` | 通過 |
+| UI-01、UI-02 | `tests/ui.spec.ts` | 通過 |
+| GAP-06、GAP-09～GAP-13 | `tests/protocol.spec.ts` | 缺口已重現 |
+| GAP-17 | `tests/ui.spec.ts` | 缺口已重現 |
 
 讀碼得出、未實測：
 
 - 下注階段唯一未下注的玩家離開後，不會自動發牌。
 - 餘額低於最低下注的玩家會卡住整桌。
 - 莊家翻牌後、結算前可以加入房間，新人會被算進該局。
-- 房間設定由客戶端送入，沒有驗證。
+- 房間設定由客戶端送入，沒有驗證；牌組數過大可能耗盡記憶體。
+- 結算期間離開，或在牌局中另開房間，也可能躲掉輸掉的注。

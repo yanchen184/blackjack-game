@@ -5,6 +5,7 @@
 
 import { useRef, useCallback, useEffect, useState } from 'react';
 import type { WSMessage, PlayerData, RoomState, RoomListItem, GameResult, Card } from '../types';
+import { getIdToken } from '../firebase';
 
 const WS_URL = import.meta.env.VITE_WS_URL || 'wss://love-letter-server-production.up.railway.app';
 
@@ -28,6 +29,13 @@ interface UseWebSocketReturn {
   hit: () => void;
   stand: () => void;
   double: () => void;
+}
+
+async function sendLogin(ws: WebSocket): Promise<void> {
+  const idToken = await getIdToken();
+  if (idToken && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'LOGIN', data: { idToken } }));
+  }
 }
 
 export function useWebSocket(): UseWebSocketReturn {
@@ -63,14 +71,7 @@ export function useWebSocket(): UseWebSocketReturn {
 
       // Re-login if we have player data
       if (playerRef.current) {
-        ws.send(JSON.stringify({
-          type: 'LOGIN',
-          data: {
-            playerId: playerRef.current.id,
-            playerName: playerRef.current.name,
-            balance: playerRef.current.balance
-          }
-        }));
+        sendLogin(ws).catch(() => setLastError('登入失敗，請重新登入'));
       }
     };
 
@@ -117,7 +118,7 @@ export function useWebSocket(): UseWebSocketReturn {
           case 'ROUND_RESET':
             if (msg.room) {
               setRoom(msg.room);
-              if (msg.type === 'ROUND_RESET') {
+              if (msg.type === 'ROUND_RESET' || msg.type === 'BETTING_STARTED') {
                 setResults(null);
                 setLastCard(null);
                 setDealerCards([]);
@@ -214,15 +215,13 @@ export function useWebSocket(): UseWebSocketReturn {
 
   const login = useCallback((player: PlayerData) => {
     playerRef.current = player;
-    send({
-      type: 'LOGIN',
-      data: {
-        playerId: player.id,
-        playerName: player.name,
-        balance: player.balance
-      }
-    });
-  }, [send]);
+    setLoggedIn(false);
+    const ws = wsRef.current;
+    // 連線尚未開啟時，由 onopen 登入
+    if (ws?.readyState === WebSocket.OPEN) {
+      sendLogin(ws).catch(() => setLastError('登入失敗，請重新登入'));
+    }
+  }, []);
 
   const createRoom = useCallback((settings?: Partial<{ minBet: number; maxBet: number; maxPlayers: number }>) => {
     send({ type: 'CREATE_ROOM', data: { settings } });

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-單局的點數、莊家補牌、勝負與賠付。房間與輪次見 table-flow。程式基準為前端 `d99d63a`、後端 `love-letter-server` `aeb2566`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+單局的點數、莊家補牌、勝負與賠付。房間與輪次見 table-flow。程式基準為本分支的前端，以及 `love-letter-server` 分支 `yanchen184/fix-blackjack-hub`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
 
 ## Requirements
 

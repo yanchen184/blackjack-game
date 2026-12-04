@@ -10,7 +10,8 @@ Module._load = function (request, ...rest) {
     auth: () => ({
       async verifyIdToken(token) {
         if (!token.startsWith('test-')) throw new Error('invalid token')
-        return { uid: token, name: token, email: `${token}@example.test` }
+        const uid = token.split('.')[0]
+        return { uid, name: uid, email: `${uid}@example.test` }
       },
     }),
   }

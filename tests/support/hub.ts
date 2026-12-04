@@ -19,16 +19,23 @@ export interface Message {
 
 export interface Hub {
   db: Map<string, Json>
+  /** 設為 true 時，資料庫對所有請求回 503。 */
+  database: { down: boolean }
   exited: () => boolean
   log: () => string
   stop: () => Promise<void>
 }
 
-async function startDatabase(db: Map<string, Json>): Promise<Server> {
+async function startDatabase(db: Map<string, Json>, state: Hub['database']): Promise<Server> {
   const server = createServer(async (req, res) => {
     const key = (req.url ?? '').slice(1).replace(/\.json$/, '')
     let body = ''
     for await (const chunk of req) body += chunk
+    if (state.down) {
+      res.statusCode = 503
+      res.end()
+      return
+    }
     if (req.method === 'PUT') db.set(key, JSON.parse(body))
     if (req.method === 'PATCH') db.set(key, { ...db.get(key), ...JSON.parse(body) })
     res.setHeader('Content-Type', 'application/json')
@@ -56,7 +63,8 @@ export async function startHub(cards = ''): Promise<Hub> {
   }
 
   const db = new Map<string, Json>()
-  const database = await startDatabase(db)
+  const state = { down: false }
+  const database = await startDatabase(db, state)
   const preload = path.join(path.dirname(fileURLToPath(import.meta.url)), 'hub-preload.cjs')
   let output = ''
   const child = spawn(process.execPath, ['-r', preload, 'server.js'], {
@@ -87,7 +95,7 @@ export async function startHub(cards = ''): Promise<Hub> {
     await stop()
     throw error
   }
-  return { db, exited: () => child.exitCode !== null, log: () => output, stop }
+  return { db, database: state, exited: () => child.exitCode !== null, log: () => output, stop }
 }
 
 export class Player {
@@ -102,14 +110,19 @@ export class Player {
     socket.addEventListener('message', (event) => this.messages.push(JSON.parse(String(event.data))))
   }
 
-  static async login(id: string, balance = 1000): Promise<Player> {
+  static async connect(id: string): Promise<Player> {
     const socket = new WebSocket(`ws://127.0.0.1:${HUB_PORT}/ws/blackjack`)
     const player = new Player(id, socket)
     await new Promise((resolve, reject) => {
       socket.addEventListener('open', resolve)
       socket.addEventListener('error', reject)
     })
-    player.send('LOGIN', { playerId: id, playerName: id, balance })
+    return player
+  }
+
+  static async login(id: string, extra: Json = {}): Promise<Player> {
+    const player = await Player.connect(id)
+    player.send('LOGIN', { idToken: `${id}.secret`, ...extra })
     await player.wait('LOGGED_IN')
     return player
   }
