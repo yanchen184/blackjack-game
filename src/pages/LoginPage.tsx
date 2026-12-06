@@ -3,19 +3,60 @@
  * Version: 2.0.0
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PlayerData } from '../types';
 import { useAuth } from '../contexts/useAuth';
-import { loginPlayerWithToken } from '../api';
+import { loginPlayerWithLobbyTicket, loginPlayerWithToken } from '../api';
+import { goToLobbyLogin, lobbySession, lobbyTicket, type LobbyUser } from '../lobby';
+
+export type LoginProvider = 'google' | 'lobby';
 
 interface LoginPageProps {
-  onLogin: (player: PlayerData) => void;
+  onLogin: (player: PlayerData, provider: LoginProvider) => void;
 }
+
+type LobbyState = { status: 'loading' } | { status: 'ready'; user: LobbyUser | null } | { status: 'error' };
 
 export default function LoginPage({ onLogin }: LoginPageProps) {
   const { signIn, getToken } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [lobby, setLobby] = useState<LobbyState>({ status: 'loading' });
+
+  useEffect(() => {
+    let active = true;
+    lobbySession()
+      .then((user) => active && setLobby({ status: 'ready', user }))
+      .catch(() => active && setLobby({ status: 'error' }));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLobby = async () => {
+    if (lobby.status !== 'ready') return;
+    setLoading(true);
+    setError('');
+    try {
+      if (!lobby.user) {
+        await goToLobbyLogin();
+        return;
+      }
+      const player = await loginPlayerWithLobbyTicket(await lobbyTicket());
+      onLogin(player, 'lobby');
+    } catch (err) {
+      console.error('[LoginPage] Lobby login error:', err);
+      setError(err instanceof Error ? `大廳帳號登入失敗：${err.message}` : '大廳帳號登入失敗');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const lobbyLabel =
+    lobby.status === 'loading' ? '讀取遊戲王大廳帳號…'
+      : lobby.status === 'error' ? '連不上遊戲王大廳'
+        : lobby.user ? `以大廳帳號「${lobby.user.name}」進入`
+          : '用遊戲王大廳帳號登入';
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
@@ -42,7 +83,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       const player = await loginPlayerWithToken(idToken);
       console.log('[LoginPage] Backend login successful:', player.id);
 
-      onLogin(player);
+      onLogin(player, 'google');
     } catch (err) {
       console.error('[LoginPage] Login error:', err);
       setError(err instanceof Error ? err.message : '登入失敗');
@@ -67,7 +108,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
         <div className="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-8 shadow-xl border border-slate-700">
           <div className="text-center mb-6">
             <h2 className="text-xl font-semibold text-white mb-2">歡迎</h2>
-            <p className="text-slate-400 text-sm">使用 Google 帳號登入，餘額自動同步</p>
+            <p className="text-slate-400 text-sm">使用 Google 或遊戲王大廳帳號登入，餘額自動同步</p>
           </div>
 
           {error && (
@@ -102,6 +143,20 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 使用 Google 帳號登入
               </>
             )}
+          </button>
+
+          <div className="my-4 flex items-center gap-3 text-slate-500 text-xs">
+            <span className="h-px flex-1 bg-slate-700" />
+            或
+            <span className="h-px flex-1 bg-slate-700" />
+          </div>
+
+          <button
+            onClick={handleLobby}
+            disabled={loading || lobby.status !== 'ready'}
+            className="w-full py-3 px-4 bg-amber-500/10 hover:bg-amber-500/20 active:bg-amber-500/30 text-amber-300 font-medium rounded-lg border border-amber-500/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {lobbyLabel}
           </button>
 
           <p className="mt-4 text-center text-slate-500 text-xs">

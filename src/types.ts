@@ -164,6 +164,8 @@ export interface WSMessage {
   drawnCards?: Card[];
   results?: GameResult[];
   amount?: number;
+  /** ERROR 的分類，例如 LOBBY_TICKET_INVALID。 */
+  code?: string;
   message?: string;
 }
 

@@ -8,7 +8,8 @@ import type { PlayerData, AppPage } from './types';
 import { useWebSocket } from './hooks/useWebSocket';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './contexts/useAuth';
-import LoginPage from './pages/LoginPage';
+import LoginPage, { type LoginProvider } from './pages/LoginPage';
+import { lobbyLogout, lobbyTicket } from './lobby';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 
@@ -18,6 +19,7 @@ function AppContent() {
   const { loading: authLoading, signOut } = useAuth();
   const [player, setPlayer] = useState<PlayerData | null>(null);
   const [page, setPage] = useState<Exclude<AppPage, 'game'>>('login');
+  const [provider, setProvider] = useState<LoginProvider>('google');
 
   const {
     connected,
@@ -27,6 +29,7 @@ function AppContent() {
     results,
     lastError,
     login,
+    logout,
     createRoom,
     joinRoom,
     leaveRoom,
@@ -44,19 +47,30 @@ function AppContent() {
   }, []);
 
   // Handle login
-  const handleLogin = useCallback((playerData: PlayerData) => {
+  const handleLogin = useCallback((playerData: PlayerData, loginProvider: LoginProvider) => {
     setPlayer(playerData);
-    login(playerData);
+    setProvider(loginProvider);
+    login(playerData, loginProvider === 'lobby'
+      ? async () => ({ lobbyTicket: await lobbyTicket() })
+      : undefined);
     setPage('lobby');
   }, [login]);
 
   // Handle logout
   const handleLogout = useCallback(async () => {
-    // 同時登出 Firebase
-    await signOut();
+    logout();
+    try {
+      if (provider === 'lobby') {
+        await lobbyLogout();
+      } else {
+        await signOut();
+      }
+    } catch (err) {
+      console.error('[Blackjack] Logout error:', err);
+    }
     setPlayer(null);
     setPage('login');
-  }, [signOut]);
+  }, [logout, provider, signOut]);
 
   // Handle room creation
   const handleCreateRoom = useCallback(() => {

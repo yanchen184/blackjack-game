@@ -12,14 +12,26 @@ const API_URL = import.meta.env.VITE_API_URL || 'https://love-letter-server-prod
  * 用 Firebase UID 作為固定的 playerId，餘額跨裝置同步
  */
 export async function loginPlayerWithToken(idToken: string): Promise<PlayerData> {
+  return postLogin({ idToken });
+}
+
+/**
+ * Login with a 遊戲王大廳 ticket
+ * Hub 驗票後以 lobby-<大廳帳號 ID> 作為 playerId
+ */
+export async function loginPlayerWithLobbyTicket(lobbyTicket: string): Promise<PlayerData> {
+  return postLogin({ lobbyTicket });
+}
+
+async function postLogin(body: Record<string, string>): Promise<PlayerData> {
   const response = await fetch(`${API_URL}/api/blackjack/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idToken })
+    body: JSON.stringify(body)
   });
 
   if (!response.ok) {
-    const error = await response.json();
+    const error = await response.json().catch(() => ({}));
     throw new Error(error.error || 'Login failed');
   }
 

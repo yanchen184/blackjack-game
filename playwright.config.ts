@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
 const WEB_PORT = Number(process.env.BLACKJACK_WEB_PORT ?? 5293)
+const HUB_PORT = Number(process.env.BLACKJACK_HUB_PORT ?? 8791)
+const LOBBY_PORT = Number(process.env.BLACKJACK_LOBBY_PORT ?? HUB_PORT + 1)
 
 export default defineConfig({
   testDir: 'tests',
@@ -16,6 +18,10 @@ export default defineConfig({
   webServer: {
     command: `npx vite --port ${WEB_PORT} --strictPort`,
     port: WEB_PORT,
-    env: { VITE_API_URL: 'http://127.0.0.1:8791', VITE_WS_URL: 'ws://127.0.0.1:8791' },
+    env: {
+      VITE_API_URL: `http://127.0.0.1:${HUB_PORT}`,
+      VITE_WS_URL: `ws://127.0.0.1:${HUB_PORT}`,
+      VITE_LOBBY_ORIGIN: `http://127.0.0.1:${LOBBY_PORT}`,
+    },
   },
 })

@@ -5,8 +5,9 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { GameResult, RoomState } from '../../src/types'
+import { startFakeLobby, type FakeLobby } from './lobby'
 
-export const HUB_PORT = 8791
+export const HUB_PORT = Number(process.env.BLACKJACK_HUB_PORT ?? 8791)
 /** 測試用的斷線保留時間（正式環境為 30 秒）。 */
 export const RECONNECT_TIMEOUT_MS = 4000
 
@@ -14,6 +15,7 @@ type Json = Record<string, unknown>
 
 export interface Message {
   type: string
+  code?: string
   message?: string
   playerId?: string
   room?: RoomState
@@ -22,6 +24,8 @@ export interface Message {
 
 export interface Hub {
   db: Map<string, Json>
+  /** 測試用大廳，Hub 以它的 origin 當 LOBBY_ORIGIN。 */
+  lobby: FakeLobby
   /** 設為 true 時，資料庫對所有請求回 503。 */
   database: { down: boolean }
   exited: () => boolean
@@ -68,6 +72,7 @@ export async function startHub(cards = ''): Promise<Hub> {
   const db = new Map<string, Json>()
   const state = { down: false }
   const database = await startDatabase(db, state)
+  const lobby = await startFakeLobby()
   const preload = path.join(path.dirname(fileURLToPath(import.meta.url)), 'hub-preload.cjs')
   let output = ''
   const child = spawn(process.execPath, ['-r', preload, 'server.js'], {
@@ -78,6 +83,7 @@ export async function startHub(cards = ''): Promise<Hub> {
       FIREBASE_DATABASE_URL: `http://127.0.0.1:${(database.address() as AddressInfo).port}`,
       BLACKJACK_TEST_CARDS: cards,
       RECONNECT_TIMEOUT_MS: String(RECONNECT_TIMEOUT_MS),
+      LOBBY_ORIGIN: lobby.origin,
     },
   })
   child.stdout.on('data', (chunk) => (output += chunk))
@@ -91,6 +97,7 @@ export async function startHub(cards = ''): Promise<Hub> {
     }
     database.closeAllConnections()
     await new Promise((resolve) => database.close(resolve))
+    await lobby.close()
   }
 
   try {
@@ -99,7 +106,7 @@ export async function startHub(cards = ''): Promise<Hub> {
     await stop()
     throw error
   }
-  return { db, database: state, exited: () => child.exitCode !== null, log: () => output, stop }
+  return { db, lobby, database: state, exited: () => child.exitCode !== null, log: () => output, stop }
 }
 
 export class Player {
@@ -127,6 +134,14 @@ export class Player {
   static async login(id: string, extra: Json = {}): Promise<Player> {
     const player = await Player.connect(id)
     player.send('LOGIN', { idToken: `${id}.secret`, ...extra })
+    await player.wait('LOGGED_IN')
+    return player
+  }
+
+  /** 以大廳票證登入；id 只用於錯誤訊息。 */
+  static async loginWithTicket(id: string, ticket: string): Promise<Player> {
+    const player = await Player.connect(id)
+    player.send('LOGIN', { lobbyTicket: ticket })
     await player.wait('LOGGED_IN')
     return player
   }

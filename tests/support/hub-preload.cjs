@@ -19,7 +19,7 @@ Module._load = function (request, ...rest) {
 
 const realFetch = globalThis.fetch
 globalThis.fetch = async (url, options) => {
-  if (new URL(url).hostname !== '127.0.0.1') throw new Error(`blocked non-local fetch: ${url}`)
+  if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) throw new Error(`blocked non-local fetch: ${url}`)
   return realFetch(url, options)
 }
 
