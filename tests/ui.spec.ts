@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import { startHub, type Hub } from './support/hub'
 
 const SHOTS = 'dist/screenshots'
@@ -75,6 +75,26 @@ test('UI-03 Google 登入失敗時顯示錯誤訊息，可再按登入', async (
   await page.getByRole('button', { name: '使用 Google 帳號登入' }).click()
   await expect(page.getByText('Google 登入失敗')).toBeVisible()
   await expect(page.getByRole('button', { name: '使用 Google 帳號登入' })).toBeEnabled()
+})
+
+test('UI-05 牌局中斷線，自動重連後回到原牌局並可停牌結算', async ({ page }) => {
+  const sockets: WebSocketRoute[] = []
+  await page.routeWebSocket(/\/ws\/blackjack$/, (ws) => {
+    sockets.push(ws)
+    ws.connectToServer()
+  })
+  await enterLobby(page, '10 6 10 9')
+  await page.getByRole('button', { name: '+ 建立房間' }).click()
+  await page.getByRole('button', { name: '開始遊戲' }).click()
+  await page.getByRole('button', { name: '下注 $10' }).click()
+  await expect(page.getByRole('button', { name: '停牌' })).toBeVisible()
+  const opened = sockets.length
+  await sockets[opened - 1].close()
+  await expect.poll(() => sockets.length, { timeout: 10_000 }).toBe(opened + 1)
+  await expect(page.getByRole('button', { name: '停牌' })).toBeVisible()
+  await page.getByRole('button', { name: '停牌' }).click()
+  await expect(page.getByText('test-a: 輸了 ($-10)')).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/reconnect.png` })
 })
 
 test('UI-04 Hub 重啟並重連後回到大廳，可再建立房間', async ({ page }) => {

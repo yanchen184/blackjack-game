@@ -6,7 +6,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { PlayerData, AppPage } from './types';
 import { useWebSocket } from './hooks/useWebSocket';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { AuthProvider } from './contexts/AuthContext';
+import { useAuth } from './contexts/useAuth';
 import LoginPage from './pages/LoginPage';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
@@ -16,7 +17,7 @@ const VERSION = '2.0.0';
 function AppContent() {
   const { loading: authLoading, signOut } = useAuth();
   const [player, setPlayer] = useState<PlayerData | null>(null);
-  const [page, setPage] = useState<AppPage>('login');
+  const [page, setPage] = useState<Exclude<AppPage, 'game'>>('login');
 
   const {
     connected,
@@ -72,25 +73,18 @@ function AppContent() {
     leaveRoom();
   }, [leaveRoom]);
 
-  // Navigate to game when room is joined
-  useEffect(() => {
-    if (room) {
-      console.log('[App] Room updated:', { phase: room.phase, roundNumber: room.roundNumber, players: room.players.map(p => ({ id: p.id, isReady: p.isReady })) });
-      setPage('game');
-    } else if (page === 'game') {
-      setPage('lobby');
-    }
-  }, [room, page]);
+  // 在房內就顯示牌桌，離開後回到原本的頁面
+  const currentPage: AppPage = room ? 'game' : page;
 
-  // Update player balance from room
-  useEffect(() => {
-    if (room && player) {
-      const me = room.players.find(p => p.id === player.id);
-      if (me && me.balance !== player.balance) {
-        setPlayer(prev => prev ? { ...prev, balance: me.balance } : null);
-      }
+  // 房間狀態更新時，帶入自己的最新餘額（離開房間後大廳仍顯示）
+  const [prevRoom, setPrevRoom] = useState(room);
+  if (room !== prevRoom) {
+    setPrevRoom(room);
+    const me = room?.players.find(p => p.id === player?.id);
+    if (player && me && me.balance !== player.balance) {
+      setPlayer({ ...player, balance: me.balance });
     }
-  }, [room, player]);
+  }
 
   // Show error toast
   useEffect(() => {
@@ -121,11 +115,11 @@ function AppContent() {
       )}
 
       {/* Pages */}
-      {page === 'login' && (
+      {currentPage === 'login' && (
         <LoginPage onLogin={handleLogin} />
       )}
 
-      {page === 'lobby' && player && (
+      {currentPage === 'lobby' && player && (
         <LobbyPage
           player={player}
           connected={connected}
@@ -138,7 +132,7 @@ function AppContent() {
         />
       )}
 
-      {page === 'game' && player && room && (
+      {currentPage === 'game' && player && room && (
         <GamePage
           player={player}
           room={room}

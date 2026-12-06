@@ -7,12 +7,15 @@ import { fileURLToPath } from 'node:url'
 import type { GameResult, RoomState } from '../../src/types'
 
 export const HUB_PORT = 8791
+/** 測試用的斷線保留時間（正式環境為 30 秒）。 */
+export const RECONNECT_TIMEOUT_MS = 4000
 
 type Json = Record<string, unknown>
 
 export interface Message {
   type: string
   message?: string
+  playerId?: string
   room?: RoomState
   results?: GameResult[]
 }
@@ -74,6 +77,7 @@ export async function startHub(cards = ''): Promise<Hub> {
       PORT: String(HUB_PORT),
       FIREBASE_DATABASE_URL: `http://127.0.0.1:${(database.address() as AddressInfo).port}`,
       BLACKJACK_TEST_CARDS: cards,
+      RECONNECT_TIMEOUT_MS: String(RECONNECT_TIMEOUT_MS),
     },
   })
   child.stdout.on('data', (chunk) => (output += chunk))

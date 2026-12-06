@@ -5,7 +5,7 @@
 
 import { useState } from 'react';
 import type { PlayerData } from '../types';
-import { useAuth } from '../contexts/AuthContext';
+import { useAuth } from '../contexts/useAuth';
 import { loginPlayerWithToken } from '../api';
 
 interface LoginPageProps {

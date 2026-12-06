@@ -74,7 +74,7 @@ SHALL 只有房主能開始；下注須在 10～500 元與餘額內。
 - **THEN** 顯示「贏了 (+$10)」與 $1,010，之後回到等待
 
 ### Requirement: 離開後牌局繼續
-有人離開時，其餘玩家的牌局 SHALL 繼續：輪次留在原本的玩家；離開的是輪到的玩家時交給下一位，沒人可行動時由莊家結算；下注中其餘玩家都已下注時直接發牌。斷線視同離開。
+有人離開時，其餘玩家的牌局 SHALL 繼續：輪次留在原本的玩家；離開的是輪到的玩家時交給下一位，沒人可行動時由莊家結算；下注中其餘玩家都已下注時直接發牌。斷線超過保留時間視同離開。
 
 #### Scenario: 已停牌的玩家離開（ROOM-09）
 - **WHEN** 三人同桌，第一位停牌後離開，當時輪到第二位
@@ -102,36 +102,47 @@ Game Hub 不再保留座位時，畫面重連後 SHALL 回到大廳。
 - **WHEN** 在房內時 Game Hub 重啟，畫面自動重連
 - **THEN** 回到大廳，可再建立房間
 
-### Requirement: 缺口：斷線後回不了牌局
-斷線的玩家目前 SHALL 被移出房間；不在房內時要牌或離開回「Not in a room」。
+### Requirement: 斷線保留座位
+斷線的玩家 SHALL 保留座位 30 秒（Game Hub 的 `RECONNECT_CONFIG.TIMEOUT_MS`，可由環境變數 `RECONNECT_TIMEOUT_MS` 調整），期間同桌玩家收到 `PLAYER_DISCONNECTED`。保留時間內重新登入 SHALL 回到原牌局，同桌玩家收到 `PLAYER_RECONNECTED`；超過保留時間 SHALL 依「離開後牌局繼續」移出房間。保留期間輪次停在斷線的玩家身上。
 
-#### Scenario: 重連（GAP-06）
-- **WHEN** 玩家斷線後重連，再要牌或離開
-- **THEN** 登入回應沒有房間，兩個動作都回「Not in a room」
+#### Scenario: 保留時間內重連（ROOM-13）
+- **WHEN** 兩人同桌，輪到的第一位斷線後在保留時間內重新登入
+- **THEN** 登入回應帶回原房間且仍輪到他；停牌後輪到第二位，該局兩人一起結算，沒有人被移出
+
+#### Scenario: 超過保留時間（ROOM-14）
+- **WHEN** 輪到的第一位斷線且超過保留時間
+- **THEN** 同桌玩家收到 `PLAYER_LEFT`，輪次交給第二位；第一位再登入時沒有房間，要牌回「Not in a room」
+
+#### Scenario: 從畫面重連（UI-05）
+- **WHEN** 單人牌局中瀏覽器的連線中斷，畫面自動重連
+- **THEN** 回到原牌局，可以停牌並看到結算
 
 ### Requirement: 缺口：離開不扣下注
-牌局中離開的玩家目前 SHALL 不輸掉下注。
+牌局中離開的玩家目前 SHALL 不輸掉下注。應否扣注沒有規則來源，待決。
 
 #### Scenario: 逃避輸局（GAP-09）
 - **WHEN** 下注並發牌後離開
 - **THEN** 餘額不變
 
-### Requirement: 缺口：房主可在牌局中重開
-後端目前 SHALL 允許房主在看到手牌後重開。
+### Requirement: 牌局中不能重開
+後端 SHALL 只在等待或公布結果後接受開始下注；下注中與玩家回合中 SHALL 拒絕。
 
-#### Scenario: 看牌後重開（GAP-13）
-- **WHEN** 房主看到手牌後要求開始下注
-- **THEN** 該局取消，進入下一局
+#### Scenario: 下注中與看牌後重開（ROOM-15）
+- **WHEN** 房主在下注中、或看到手牌後要求開始下注
+- **THEN** 兩次都回「Round in progress」，原局照常結算為第 1 局
 
 ## Evidence and limits
 
 | 條件 | 證據 | 狀態 |
 |---|---|---|
-| ROOM-01～ROOM-12 | `tests/protocol.spec.ts` | 通過 |
-| UI-01、UI-02、UI-04 | `tests/ui.spec.ts` | 通過 |
-| GAP-06、GAP-09、GAP-13 | `tests/protocol.spec.ts` | 缺口已重現 |
+| ROOM-01～ROOM-15 | `tests/protocol.spec.ts` | 通過 |
+| UI-01、UI-02、UI-04、UI-05 | `tests/ui.spec.ts` | 通過 |
+| GAP-09 | `tests/protocol.spec.ts` | 缺口已重現，規則待決 |
 
 讀碼得出、未實測：
+
+- 畫面不處理 `PLAYER_DISCONNECTED`、`PLAYER_RECONNECTED`，同桌玩家看不出誰斷線。
+- 斷線的玩家輪到自己時，同桌最多等 30 秒才換人。
 
 - 餘額低於最低下注的玩家會卡住整桌。
 - 莊家翻牌後、結算前可以加入房間，新人會被算進該局。

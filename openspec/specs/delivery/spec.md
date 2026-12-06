@@ -37,9 +37,9 @@
 ### Requirement: 缺口：部署前沒有檢查
 部署流程目前 SHALL 只安裝與建置，不執行 lint 或測試。
 
-#### Scenario: lint 失敗（指令檢查）
-- **WHEN** 執行 `npm run lint`
-- **THEN** 有 4 個錯誤，但部署流程不會擋下
+#### Scenario: lint 與測試（設定檔檢查）
+- **WHEN** 查看 `.github/workflows/deploy.yml`
+- **THEN** 沒有執行 `npm run lint` 或 `npm test` 的步驟；目前 lint 沒有錯誤，但之後出錯也不會擋下部署
 
 ## Evidence and limits
 
@@ -49,7 +49,7 @@
 | 部署條件 | `.github/workflows/deploy.yml` | 只讀設定，未觸發 |
 | 測試隔離 | `tests/support/` | 測試都在此設定下執行；未另測擋下連線 |
 | 線上版 | `curl` | 404 |
-| lint | `npm run lint` | 失敗 |
+| lint | `npm run lint` | 通過，0 個錯誤 |
 
 讀碼得出、未實測：
 

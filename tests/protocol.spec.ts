@@ -251,15 +251,33 @@ test('ROOM-07 莊家無牌可補時取消該局，Game Hub 繼續運作', async 
   expect(room.players.map((player) => player.balance)).toEqual(Array(25).fill(1000))
 })
 
-test('GAP-06 斷線重連後回不了原牌局，要牌與離開會回「不在房內」', async () => {
+test('ROOM-13 斷線後在保留時間內重連，回到原牌局繼續', async () => {
   const [first, second] = await dealTable('10 8 10 7 10 9', ['test-a', 'test-b'])
   first.close()
-  await second.wait('PLAYER_LEFT')
+  expect((await second.wait('PLAYER_DISCONNECTED')).playerId).toBe('test-a')
+  const again = await Player.login('test-a')
+  const seat = again.messages.find((m) => m.type === 'LOGGED_IN')?.room
+  expect(seat).toMatchObject({ phase: 'playing', currentPlayerId: 'test-a' })
+  expect(seat?.players.map((p) => p.id)).toEqual(['test-a', 'test-b'])
+  expect((await second.wait('PLAYER_RECONNECTED')).playerId).toBe('test-a')
+  again.send('STAND')
+  expect((await second.room('YOUR_TURN')).currentPlayerId).toBe('test-b')
+  second.send('STAND')
+  const room = await again.room('GAME_RESULT')
+  expect(room.players.map((p) => p.id)).toEqual(['test-a', 'test-b'])
+  expect(second.messages.some((m) => m.type === 'PLAYER_LEFT')).toBe(false)
+})
+
+test('ROOM-14 斷線超過保留時間即移出房間，輪次交給下一位', async () => {
+  const [first, second] = await dealTable('10 8 10 7 10 9', ['test-a', 'test-b'])
+  first.close()
+  await second.wait('PLAYER_DISCONNECTED')
+  expect((await second.room('PLAYER_LEFT')).players.map((p) => p.id)).toEqual(['test-b'])
+  expect((await second.room('YOUR_TURN')).currentPlayerId).toBe('test-b')
   const again = await Player.login('test-a')
   expect(again.messages.find((m) => m.type === 'LOGGED_IN')?.room).toBeNull()
   again.send('HIT')
-  again.send('LEAVE_ROOM')
-  expect(errors(await again.flush())).toEqual(['Not in a room', 'Not in a room'])
+  expect(errors(await again.flush())).toEqual(['Not in a room'])
 })
 
 test('ACCT-08 同帳號再次登入時接手原座位，關閉舊連線不影響新連線', async () => {
@@ -379,8 +397,20 @@ test('ROOM-12 已在房內時不能再建立或加入房間', async () => {
   expect(errors(await player.flush())).toEqual(['Already in a room', 'Already in a room'])
 })
 
-test('GAP-13 房主看到手牌後可重開，取消該局', async () => {
-  const player = await deal('10 6 10 9')
+test('ROOM-15 下注與玩家回合中不能重開，原局照常結算', async () => {
+  hub = await startHub('10 6 10 9')
+  const player = await Player.login('test-a')
+  await createRoom(player)
   player.send('START_BETTING')
-  expect(await player.room('BETTING_STARTED')).toMatchObject({ phase: 'betting', roundNumber: 2 })
+  await player.wait('BETTING_STARTED')
+  player.send('START_BETTING')
+  expect(errors(await player.flush())).toEqual(['Round in progress'])
+  player.send('PLACE_BET', { amount: 10 })
+  await player.wait('CARDS_DEALT')
+  player.send('START_BETTING')
+  expect(errors(await player.flush())).toEqual(['Round in progress'])
+  player.send('STAND')
+  const { results, room } = await player.wait('GAME_RESULT')
+  expect(results?.[0]).toMatchObject({ outcome: 'lose' })
+  expect(room).toMatchObject({ roundNumber: 1 })
 })

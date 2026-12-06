@@ -2,19 +2,9 @@
  * AuthContext - Firebase 認證狀態管理
  */
 
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { signInWithGoogle, signOutUser, onAuthChange, getIdToken, type User } from '../firebase';
-
-interface AuthContextType {
-  user: User | null;
-  loading: boolean;
-  error: string | null;
-  signIn: () => Promise<User | null>;
-  signOut: () => Promise<void>;
-  getToken: () => Promise<string | null>;
-}
-
-const AuthContext = createContext<AuthContextType | null>(null);
+import { AuthContext, type AuthContextType } from './authContextValue';
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -86,12 +76,4 @@ export function AuthProvider({ children }: AuthProviderProps) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth(): AuthContextType {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
 }

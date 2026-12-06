@@ -53,144 +53,150 @@ export function useWebSocket(): UseWebSocketReturn {
   const [lastCard, setLastCard] = useState<Card | null>(null);
   const [dealerCards, setDealerCards] = useState<Card[]>([]);
 
-  const connect = useCallback(() => {
-    // Don't create new connection if one is open or connecting
-    if (wsRef.current?.readyState === WebSocket.OPEN ||
-        wsRef.current?.readyState === WebSocket.CONNECTING) {
-      return;
-    }
+  // Connect on mount and reconnect after unexpected closes
+  useEffect(() => {
+    shouldReconnectRef.current = true;
 
-    console.log('[WS] Creating new connection...');
-    const ws = new WebSocket(`${WS_URL}/ws/blackjack`);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      console.log('[WS] Connected');
-      setConnected(true);
-      setLastError(null);
-
-      // Re-login if we have player data
-      if (playerRef.current) {
-        sendLogin(ws).catch(() => setLastError('登入失敗，請重新登入'));
+    const connect = () => {
+      // Don't create new connection if one is open or connecting
+      if (wsRef.current?.readyState === WebSocket.OPEN ||
+          wsRef.current?.readyState === WebSocket.CONNECTING) {
+        return;
       }
-    };
 
-    ws.onmessage = (event) => {
-      try {
-        const msg: WSMessage = JSON.parse(event.data);
-        console.log('[WS] Message:', msg.type, msg);
+      console.log('[WS] Creating new connection...');
+      const ws = new WebSocket(`${WS_URL}/ws/blackjack`);
+      wsRef.current = ws;
+      // 已被新連線取代的舊連線，事件不再影響狀態
+      const isCurrent = () => wsRef.current === ws;
 
-        switch (msg.type) {
-          case 'CONNECTED':
-            // Server sends CONNECTED - we already login on open, so ignore
-            break;
+      ws.onopen = () => {
+        if (!isCurrent()) return;
+        console.log('[WS] Connected');
+        setConnected(true);
+        setLastError(null);
 
-          case 'LOGGED_IN':
-            // room 是 Hub 仍保留的座位；沒有座位時回到大廳
-            setLoggedIn(true);
-            setRoom(msg.room ?? null);
-            if (!msg.room) {
-              setResults(null);
-              setLastCard(null);
-              setDealerCards([]);
-            }
-            break;
+        // Re-login if we have player data
+        if (playerRef.current) {
+          sendLogin(ws).catch(() => setLastError('登入失敗，請重新登入'));
+        }
+      };
 
-          case 'ROOM_CREATED':
-          case 'ROOM_JOINED':
-            if (msg.room) {
-              setRoom(msg.room);
-              setResults(null);
-            }
-            break;
+      ws.onmessage = (event) => {
+        if (!isCurrent()) return;
+        try {
+          const msg: WSMessage = JSON.parse(event.data);
+          console.log('[WS] Message:', msg.type, msg);
 
-          case 'LEFT_ROOM':
-            setRoom(null);
-            setResults(null);
-            setLastCard(null);
-            setDealerCards([]);
-            break;
+          switch (msg.type) {
+            case 'CONNECTED':
+              // Server sends CONNECTED - we already login on open, so ignore
+              break;
 
-          case 'ROOM_LIST':
-            setRooms(msg.rooms || []);
-            break;
-
-          case 'PLAYER_JOINED':
-          case 'PLAYER_LEFT':
-          case 'BETTING_STARTED':
-          case 'BET_PLACED':
-          case 'CARDS_DEALT':
-          case 'YOUR_TURN':
-          case 'PLAYER_STAND':
-          case 'ROUND_RESET':
-            if (msg.room) {
-              setRoom(msg.room);
-              if (msg.type === 'ROUND_RESET' || msg.type === 'BETTING_STARTED') {
+            case 'LOGGED_IN':
+              // room 是 Hub 仍保留的座位；沒有座位時回到大廳
+              setLoggedIn(true);
+              setRoom(msg.room ?? null);
+              if (!msg.room) {
                 setResults(null);
                 setLastCard(null);
                 setDealerCards([]);
               }
-            }
-            break;
+              break;
 
-          case 'PLAYER_HIT':
-          case 'PLAYER_DOUBLE':
-            if (msg.room) setRoom(msg.room);
-            if (msg.card) setLastCard(msg.card);
-            break;
-
-          case 'DEALER_TURN':
-            if (msg.room) setRoom(msg.room);
-            if (msg.drawnCards) setDealerCards(msg.drawnCards);
-            break;
-
-          case 'GAME_RESULT':
-            if (msg.room) setRoom(msg.room);
-            if (msg.results) setResults(msg.results);
-            // Update local player balance
-            if (playerRef.current && msg.room) {
-              const me = msg.room.players.find(p => p.id === playerRef.current?.id);
-              if (me) {
-                playerRef.current.balance = me.balance;
+            case 'ROOM_CREATED':
+            case 'ROOM_JOINED':
+              if (msg.room) {
+                setRoom(msg.room);
+                setResults(null);
               }
-            }
-            break;
+              break;
 
-          case 'ERROR':
-            setLastError(msg.message || 'Unknown error');
-            setTimeout(() => setLastError(null), 3000);
-            break;
+            case 'LEFT_ROOM':
+              setRoom(null);
+              setResults(null);
+              setLastCard(null);
+              setDealerCards([]);
+              break;
 
-          case 'PONG':
-            // Heartbeat response
-            break;
+            case 'ROOM_LIST':
+              setRooms(msg.rooms || []);
+              break;
+
+            case 'PLAYER_JOINED':
+            case 'PLAYER_LEFT':
+            case 'BETTING_STARTED':
+            case 'BET_PLACED':
+            case 'CARDS_DEALT':
+            case 'YOUR_TURN':
+            case 'PLAYER_STAND':
+            case 'ROUND_RESET':
+              if (msg.room) {
+                setRoom(msg.room);
+                if (msg.type === 'ROUND_RESET' || msg.type === 'BETTING_STARTED') {
+                  setResults(null);
+                  setLastCard(null);
+                  setDealerCards([]);
+                }
+              }
+              break;
+
+            case 'PLAYER_HIT':
+            case 'PLAYER_DOUBLE':
+              if (msg.room) setRoom(msg.room);
+              if (msg.card) setLastCard(msg.card);
+              break;
+
+            case 'DEALER_TURN':
+              if (msg.room) setRoom(msg.room);
+              if (msg.drawnCards) setDealerCards(msg.drawnCards);
+              break;
+
+            case 'GAME_RESULT':
+              if (msg.room) setRoom(msg.room);
+              if (msg.results) setResults(msg.results);
+              // Update local player balance
+              if (playerRef.current && msg.room) {
+                const me = msg.room.players.find(p => p.id === playerRef.current?.id);
+                if (me) {
+                  playerRef.current.balance = me.balance;
+                }
+              }
+              break;
+
+            case 'ERROR':
+              setLastError(msg.message || 'Unknown error');
+              setTimeout(() => setLastError(null), 3000);
+              break;
+
+            case 'PONG':
+              // Heartbeat response
+              break;
+          }
+        } catch (err) {
+          console.error('[WS] Parse error:', err);
         }
-      } catch (err) {
-        console.error('[WS] Parse error:', err);
-      }
+      };
+
+      ws.onclose = () => {
+        if (!isCurrent()) return;
+        console.log('[WS] Disconnected');
+        setConnected(false);
+        setLoggedIn(false);
+
+        // Only reconnect if not intentionally closed
+        if (shouldReconnectRef.current) {
+          reconnectTimeoutRef.current = setTimeout(() => {
+            connect();
+          }, 2000);
+        }
+      };
+
+      ws.onerror = (error) => {
+        console.error('[WS] Error:', error);
+      };
     };
 
-    ws.onclose = () => {
-      console.log('[WS] Disconnected');
-      setConnected(false);
-      setLoggedIn(false);
-
-      // Only reconnect if not intentionally closed
-      if (shouldReconnectRef.current) {
-        reconnectTimeoutRef.current = setTimeout(() => {
-          connect();
-        }, 2000);
-      }
-    };
-
-    ws.onerror = (error) => {
-      console.error('[WS] Error:', error);
-    };
-  }, []);
-
-  // Connect on mount
-  useEffect(() => {
-    shouldReconnectRef.current = true;
     connect();
 
     // Heartbeat
@@ -208,7 +214,7 @@ export function useWebSocket(): UseWebSocketReturn {
       }
       wsRef.current?.close();
     };
-  }, [connect]);
+  }, []);
 
   const send = useCallback((msg: WSMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
