@@ -86,7 +86,14 @@ export function useWebSocket(): UseWebSocketReturn {
             break;
 
           case 'LOGGED_IN':
+            // room 是 Hub 仍保留的座位；沒有座位時回到大廳
             setLoggedIn(true);
+            setRoom(msg.room ?? null);
+            if (!msg.room) {
+              setResults(null);
+              setLastCard(null);
+              setDealerCards([]);
+            }
             break;
 
           case 'ROOM_CREATED':

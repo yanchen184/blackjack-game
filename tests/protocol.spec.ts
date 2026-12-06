@@ -162,7 +162,7 @@ test('ACCT-01 新玩家得到 1000 元，無效 token 不能登入', async () =>
   expect((await login({ idToken: 'bad' })).status).toBe(500)
 })
 
-test('ACCT-02 GAP-02 結算後的餘額會儲存並讀回，但勝場沒有增加', async () => {
+test('ACCT-02 結算後的餘額與戰績會儲存並讀回', async () => {
   hub = await startHub('K Q 10 9')
   await login({ idToken: 'test-a' })
   const player = await Player.login('test-a')
@@ -171,8 +171,33 @@ test('ACCT-02 GAP-02 結算後的餘額會儲存並讀回，但勝場沒有增�
   player.send('PLACE_BET', { amount: 10 })
   player.send('STAND')
   await player.wait('GAME_RESULT')
-  expect((await login({ idToken: 'test-a' })).player).toMatchObject({ balance: 1010 })
-  expect(hub.db.get('blackjack-players/test-a')?.stats).toMatchObject({ totalGames: 1, wins: 0 })
+  expect((await login({ idToken: 'test-a' })).player).toMatchObject({
+    balance: 1010,
+    stats: { totalGames: 1, wins: 1, losses: 0, pushes: 0 },
+  })
+})
+
+test('ACCT-07 平手、勝、爆牌與 blackjack 各自計入戰績', async () => {
+  hub = await startHub('10 7 10 7 4 K')
+  const player = await Player.login('test-a')
+  await createRoom(player)
+  for (const actions of [['STAND'], ['HIT', 'STAND'], ['HIT', 'HIT']]) {
+    player.send('START_BETTING')
+    await player.wait('BETTING_STARTED')
+    player.send('PLACE_BET', { amount: 10 })
+    for (const action of actions) player.send(action)
+    await player.wait('GAME_RESULT')
+  }
+  expect((await login({ idToken: 'test-a' })).player?.stats).toMatchObject({
+    totalGames: 3, wins: 1, losses: 1, pushes: 1, blackjacks: 0, biggestWin: 10,
+  })
+  await hub.stop()
+
+  const lucky = await deal('A K 10 9')
+  await lucky.wait('GAME_RESULT')
+  expect((await login({ idToken: 'test-a' })).player?.stats).toMatchObject({
+    totalGames: 1, wins: 1, blackjacks: 1, biggestWin: 15,
+  })
 })
 
 test('ROOM-05 莊家回合到結算前不能開下一局，原局照常結算', async () => {
@@ -226,14 +251,28 @@ test('ROOM-07 莊家無牌可補時取消該局，Game Hub 繼續運作', async 
   expect(room.players.map((player) => player.balance)).toEqual(Array(25).fill(1000))
 })
 
-test('GAP-06 斷線重連後不在房內，離開與要牌都沒有回應', async () => {
+test('GAP-06 斷線重連後回不了原牌局，要牌與離開會回「不在房內」', async () => {
   const [first, second] = await dealTable('10 8 10 7 10 9', ['test-a', 'test-b'])
   first.close()
   await second.wait('PLAYER_LEFT')
   const again = await Player.login('test-a')
+  expect(again.messages.find((m) => m.type === 'LOGGED_IN')?.room).toBeNull()
   again.send('HIT')
   again.send('LEAVE_ROOM')
-  expect(await again.flush()).toEqual([])
+  expect(errors(await again.flush())).toEqual(['Not in a room', 'Not in a room'])
+})
+
+test('ACCT-08 同帳號再次登入時接手原座位，關閉舊連線不影響新連線', async () => {
+  const [first, second] = await dealTable('10 8 10 7 10 9', ['test-a', 'test-b'])
+  const again = await Player.login('test-a')
+  const seat = again.messages.find((m) => m.type === 'LOGGED_IN')?.room
+  expect(seat?.players.map((p) => p.id)).toEqual(['test-a', 'test-b'])
+  first.close()
+  again.send('STAND')
+  expect((await second.room('YOUR_TURN')).currentPlayerId).toBe('test-b')
+  second.send('STAND')
+  const room = await again.room('GAME_RESULT')
+  expect(room.players.map((p) => p.id)).toEqual(['test-a', 'test-b'])
 })
 
 test('ACCT-03 以 token 決定身分與餘額，不採用客戶端送的玩家 ID 與餘額', async () => {
@@ -296,33 +335,48 @@ test('GAP-09 牌局中離開不會輸掉下注', async () => {
   expect(first.messages.at(-1)?.room?.players[0].balance).toBe(1000)
 })
 
-test('GAP-10 已停牌的玩家離開，輪到的玩家被跳過', async () => {
+test('ROOM-09 已停牌的玩家離開，輪次留在目前的玩家', async () => {
   const [first, second] = await dealTable('10 8 10 7 10 6 10 9', ['test-a', 'test-b', 'test-c'])
   first.send('STAND')
   expect((await second.room('YOUR_TURN')).currentPlayerId).toBe('test-b')
   first.send('LEAVE_ROOM')
-  expect((await second.room('PLAYER_LEFT')).currentPlayerId).toBe('test-c')
+  expect((await second.room('PLAYER_LEFT')).currentPlayerId).toBe('test-b')
   second.send('HIT')
-  expect(errors(await second.flush())).toEqual(['Not your turn'])
+  expect(errors(await second.flush())).toEqual([])
 })
 
-test('GAP-11 最後一位離開後，輪次回到已停牌的玩家，牌局卡住', async () => {
-  const [first, second] = await dealTable('10 8 10 7 10 9', ['test-a', 'test-b'])
+test('ROOM-10 輪到的玩家離開，輪次交給下一位；沒人可行動時由莊家結算', async () => {
+  const [first, second, third] = await dealTable('10 8 10 7 10 6 10 9', ['test-a', 'test-b', 'test-c'])
   first.send('STAND')
   await second.wait('YOUR_TURN')
   second.send('LEAVE_ROOM')
-  const room = await first.room('PLAYER_LEFT')
-  expect(room).toMatchObject({ phase: 'playing', currentPlayerId: 'test-a' })
-  expect(room.players[0].status).toBe('stand')
-  first.send('HIT')
-  expect(errors(await first.flush())).toEqual(['Cannot hit'])
+  expect((await third.room('YOUR_TURN')).currentPlayerId).toBe('test-c')
+  third.send('LEAVE_ROOM')
+  await first.wait('DEALER_TURN')
+  const room = await first.room('GAME_RESULT')
+  expect(room.players.map((p) => [p.id, p.balance])).toEqual([['test-a', 990]])
 })
 
-test('GAP-12 同一人可重複入座', async () => {
+test('ROOM-11 下注中有人離開，其餘都已下注時直接發牌', async () => {
+  hub = await startHub('10 8 10 9')
+  const first = await Player.login('test-a')
+  const second = await Player.login('test-b')
+  await join(second, await createRoom(first))
+  first.send('START_BETTING')
+  await first.wait('BETTING_STARTED')
+  first.send('PLACE_BET', { amount: 10 })
+  await first.wait('BET_PLACED')
+  second.send('LEAVE_ROOM')
+  expect((await first.room('CARDS_DEALT')).players.map((p) => p.id)).toEqual(['test-a'])
+})
+
+test('ROOM-12 已在房內時不能再建立或加入房間', async () => {
   hub = await startHub()
   const player = await Player.login('test-a')
-  player.send('JOIN_ROOM', { roomId: await createRoom(player) })
-  expect((await player.room('ROOM_JOINED')).players.map((p) => p.id)).toEqual(['test-a', 'test-a'])
+  const roomId = await createRoom(player)
+  player.send('JOIN_ROOM', { roomId })
+  player.send('CREATE_ROOM')
+  expect(errors(await player.flush())).toEqual(['Already in a room', 'Already in a room'])
 })
 
 test('GAP-13 房主看到手牌後可重開，取消該局', async () => {

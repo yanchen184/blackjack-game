@@ -69,25 +69,21 @@ test('UI-02 公布結果後才能按「下一局」，按下後可再玩完一�
   await page.screenshot({ path: `${SHOTS}/second-round.png` })
 })
 
-test('GAP-16 Google 登入失敗時沒有錯誤訊息', async ({ page }) => {
+test('UI-03 Google 登入失敗時顯示錯誤訊息，可再按登入', async ({ page }) => {
   await page.addInitScript('window.failSignIn = true')
   await open(page)
-  const failed = page.waitForEvent('console', (message) => message.text().includes('Sign-in error'))
   await page.getByRole('button', { name: '使用 Google 帳號登入' }).click()
-  await failed
+  await expect(page.getByText('Google 登入失敗')).toBeVisible()
   await expect(page.getByRole('button', { name: '使用 Google 帳號登入' })).toBeEnabled()
-  await expect(page.getByText('Google 登入失敗')).toHaveCount(0)
 })
 
-test('GAP-17 Hub 重啟並重連後留在舊房間，按離開沒有反應', async ({ page }) => {
+test('UI-04 Hub 重啟並重連後回到大廳，可再建立房間', async ({ page }) => {
   await enterLobby(page)
   await page.getByRole('button', { name: '+ 建立房間' }).click()
   await expect(page.getByRole('button', { name: '開始遊戲' })).toBeVisible()
   await hub?.stop()
-  const loggedIn = page.waitForEvent('console', (message) => message.text().includes('LOGGED_IN'))
   hub = await startHub()
-  await loggedIn
-  await page.getByRole('button', { name: '離開' }).click()
-  await page.waitForTimeout(1000)
+  await expect(page.getByRole('button', { name: '+ 建立房間' })).toBeVisible({ timeout: 10_000 })
+  await page.getByRole('button', { name: '+ 建立房間' }).click()
   await expect(page.getByRole('button', { name: '開始遊戲' })).toBeVisible()
 })
