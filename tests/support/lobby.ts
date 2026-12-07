@@ -1,4 +1,4 @@
-import { webcrypto } from 'node:crypto'
+import { randomUUID, webcrypto } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
@@ -11,6 +11,7 @@ export interface TicketClaims {
   iss?: string
   sub?: string
   aud?: string | string[]
+  jti?: string
   name?: string
   iat?: number
   exp?: number
@@ -19,7 +20,7 @@ export interface TicketClaims {
 /** 測試用的遊戲王大廳：只提供 JWKS，並能以同一把私鑰簽票。 */
 export interface FakeLobby {
   origin: string
-  /** 簽一張 ES256 票證；未給的欄位用給 21 點、五分鐘有效的預設值。 */
+  /** 簽一張 ES256 票證；未給的欄位用給 21 點、五分鐘有效、jti 不重複的預設值。 */
   sign: (claims?: TicketClaims) => Promise<string>
   close: () => Promise<void>
 }
@@ -51,6 +52,7 @@ export async function startFakeLobby(): Promise<FakeLobby> {
       iss: origin,
       sub: '0b6f1c2e-6a59-4c1e-9a43-5f0d6c7e8a91',
       aud: 'blackjack',
+      jti: randomUUID(),
       name: '大廳測試玩家',
       iat: now,
       exp: now + 300,

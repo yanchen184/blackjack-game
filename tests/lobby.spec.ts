@@ -97,3 +97,21 @@ test('SSO-05 大廳票證不寫進 log', async () => {
   expect(hub.log()).toContain('LOGIN')
   for (const part of ticket.split('.')) expect(hub.log()).not.toContain(part)
 })
+
+test('SSO-06 同一張票證只能登入一次，沒有 jti 的票證也一樣', async () => {
+  hub = await startHub()
+  const ticket = await hub.lobby.sign()
+  expect(await restLogin({ lobbyTicket: ticket })).toMatchObject({ status: 200, player: { id: LOBBY_ID } })
+  expect(await restLogin({ lobbyTicket: ticket })).toEqual({ status: 401, error: '票證已使用過' })
+
+  const player = await Player.connect('lobby')
+  player.send('LOGIN', { lobbyTicket: ticket })
+  expect(await player.wait('ERROR')).toMatchObject({ code: 'LOBBY_TICKET_INVALID', message: '票證已使用過' })
+
+  const withoutJti = await hub.lobby.sign({ jti: undefined })
+  player.send('LOGIN', { lobbyTicket: withoutJti })
+  await player.wait('LOGGED_IN')
+  expect(await restLogin({ lobbyTicket: withoutJti })).toEqual({ status: 401, error: '票證已使用過' })
+
+  expect(await restLogin({ lobbyTicket: await hub.lobby.sign() })).toMatchObject({ status: 200 })
+})

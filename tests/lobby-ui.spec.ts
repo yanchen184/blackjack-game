@@ -20,15 +20,15 @@ test.afterEach(async () => {
   hub = undefined
 })
 
-/** 大廳 SDK 的替身：session／ticket／logout 的行為與 game-lobby 的 sdk/yc-game-auth.js 對齊。 */
-function sdkStub(origin: string, signedIn: boolean, ticket: string): string {
+/** 大廳 SDK 的替身：session／ticket／logout 的行為與 game-lobby 的 sdk/yc-game-auth.js 對齊，每次 ticket() 都是新簽的票證。 */
+function sdkStub(origin: string, signedIn: boolean): string {
   return `
 let user = ${signedIn ? JSON.stringify({ id: SUB, name: '大廳測試玩家' }) : 'null'}
 export async function session() { return { user } }
 export async function ticket(gameId) {
   if (!user) throw new Error('請先登入大廳')
   window.__lobbyTicketFor = gameId
-  return { ticket: ${JSON.stringify(ticket)} }
+  return (await fetch(${JSON.stringify(origin)} + '/api/ticket?aud=' + encodeURIComponent(gameId))).json()
 }
 export function loginUrl(returnTo) {
   return ${JSON.stringify(origin)} + '/login.html?return=' + encodeURIComponent(returnTo)
@@ -40,15 +40,20 @@ export async function logout() { user = null; window.__lobbyLoggedOut = true; re
 async function open(page: Page, options: { signedIn?: boolean; claims?: TicketClaims; cards?: string; sdk?: 'ok' | 'down' } = {}) {
   hub = await startHub(options.cards ?? '')
   const { origin } = hub.lobby
-  const ticket = await hub.lobby.sign(options.claims)
   await page.route(`${origin}/sdk/yc-game-auth.js`, (route) =>
     options.sdk === 'down'
       ? route.abort('connectionrefused')
       : route.fulfill({
           contentType: 'text/javascript',
           headers: { 'Access-Control-Allow-Origin': '*' },
-          body: sdkStub(origin, options.signedIn ?? true, ticket),
+          body: sdkStub(origin, options.signedIn ?? true),
         }))
+  await page.route(`${origin}/api/ticket*`, async (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({ ticket: await hub!.lobby.sign(options.claims) }),
+    }))
   await page.route('**/src/firebase.ts*', (route) =>
     route.fulfill({ contentType: 'text/javascript', body: FIREBASE_STUB }))
   await page.route(`${origin}/login.html*`, (route) =>

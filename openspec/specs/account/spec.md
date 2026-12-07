@@ -71,7 +71,7 @@ WebSocket 登入 SHALL 只採用登入 token；玩家 ID 與餘額由後端查�
 - **THEN** 登入失敗，原餘額不變
 
 ### Requirement: 遊戲王大廳帳號登入
-REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES256 票證；玩家 ID 由後端從票證的 `sub` 取得，為 `lobby-<大廳帳號 ID>`。票證無效時 SHALL 拒絕登入、不建立玩家，並回傳原因。
+REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES256 票證；玩家 ID 由後端從票證的 `sub` 取得，為 `lobby-<大廳帳號 ID>`。票證無效時 SHALL 拒絕登入、不建立玩家，並回傳原因。每張票證 SHALL 只能登入一次：有 `jti` 時以 `jti` 為一次性編號，沒有時以 payload 雜湊；已用編號只存在 Game Hub 記憶體，保留到票證過期。
 
 #### Scenario: 新的大廳帳號（SSO-01）
 - **WHEN** 以有效票證第一次登入
@@ -92,6 +92,10 @@ REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES25
 #### Scenario: log（SSO-05）
 - **WHEN** 以票證登入
 - **THEN** log 不含票證
+
+#### Scenario: 票證重放（SSO-06）
+- **WHEN** 同一張票證第二次用於 REST 或 WebSocket 登入，包括沒有 `jti` 的票證
+- **THEN** REST 回 401、WebSocket 回 `LOBBY_TICKET_INVALID`，訊息為「票證已使用過」；新簽的票證仍可登入
 
 ### Requirement: 登入頁的大廳入口
 登入頁 SHALL 依大廳 session 顯示入口：已登入時以大廳帳號名稱進入，未登入時轉到大廳登入頁並帶回目前網址，連不上大廳時停用大廳按鈕但保留 Google 登入。登入失敗時 SHALL 顯示「大廳帳號登入失敗：<原因>」。
@@ -125,7 +129,7 @@ REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES25
 |---|---|---|
 | ACCT-01～ACCT-08 | `tests/protocol.spec.ts` | 通過 |
 | UI-01、UI-03 | `tests/ui.spec.ts` | 通過 |
-| SSO-01～SSO-05 | `tests/lobby.spec.ts` | 通過 |
+| SSO-01～SSO-06 | `tests/lobby.spec.ts` | 通過 |
 | SSO-UI-01～SSO-UI-04 | `tests/lobby-ui.spec.ts` | 通過 |
 | 本機真實大廳的完整流程 | `docs/lobby-sso.md` | 通過 |
 

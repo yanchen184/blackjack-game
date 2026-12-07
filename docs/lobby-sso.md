@@ -28,6 +28,39 @@
 | 12 | 查本機大廳資料庫 | `users` 1 筆；`sessions` 剩 1 筆（步驟 9 那筆已刪，剩的是步驟 10 另開的瀏覽器）；`plays` 0 筆（大廳只在首頁點遊戲時寫入，本流程直接開 21 點網址） | ![](screenshots/lobby-sso/12-db-lobby-accountstore.png) |
 | 13 | 查 Game Hub 玩家資料 | `blackjack-players/lobby-<users.id>` 餘額 1010、勝 1、最大贏額 10；`blackjack-players/test-b` 餘額 990、敗 1 | ![](screenshots/lobby-sso/13-db-game-hub-players.png) |
 
+## 對大廳 ad2d1fa 重跑（2026-12-07）
+
+大廳 main `ad2d1fa` 加了三項限制：票證與 CORS 只開給 `games.json` 各遊戲 `origins` 登記的網址、票證帶一次性 `jti`、登入後的 `return` 只導回大廳同源或已登記的 https 網址。Game Hub 配合改成每張票證只能登入一次（love-letter-server 本機 commit `bd7eedb`，未推送）。
+
+正式大廳 `game.yanchen.app` 不能用來測：`games.json` 的 `blackjack` 沒有 `origins`，`/api/ticket?aud=blackjack` 帶 `Origin: https://yanchen184.github.io`、`https://blackjack.yanchen.app`、`http://localhost:5393` 都回 403 `{"error":"不允許的來源。"}`。本次用固定版大廳＋隔離模擬器：
+
+| 環境 | 位置 |
+|------|------|
+| 大廳 | game-lobby `ad2d1fa`，`npx wrangler dev --port 8997 --ip localhost --local-upstream localhost:8997 --persist-to <暫存資料夾>`。少了 `--local-upstream`，請求主機會被改寫成 `game.yanchen.app`，localhost 互配的 CORS 不成立 |
+| Game Hub | love-letter-server `bd7eedb`，`PORT=8991 LOBBY_ORIGIN=http://localhost:8997`，Firebase 換成本機假 RTDB（8993），`tests/support/hub-preload.cjs` 固定牌序、擋非本機 fetch |
+| 前端 | 本分支，`VITE_API_URL=http://127.0.0.1:8991 VITE_WS_URL=ws://127.0.0.1:8991 VITE_LOBBY_ORIGIN=http://localhost:8997 npx vite --port 5593` |
+
+結果 22/22 通過。截圖在 `docs/screenshots/lobby-sso-ad2d1fa/`，桌機 1280×800、手機 390×844。
+
+| 檢查 | 桌機 | 手機 |
+|------|------|------|
+| 未登入 → 轉大廳，帶 `return` | ![](screenshots/lobby-sso-ad2d1fa/desktop-01-login-not-signed-in.png) ![](screenshots/lobby-sso-ad2d1fa/desktop-02-lobby-register.png) | ![](screenshots/lobby-sso-ad2d1fa/mobile-01-login-not-signed-in.png) ![](screenshots/lobby-sso-ad2d1fa/mobile-02-lobby-login.png) |
+| 註冊／登入後停在大廳首頁（`return` 是 http://localhost，不在白名單） | ![](screenshots/lobby-sso-ad2d1fa/desktop-03-lobby-after-auth.png) | ![](screenshots/lobby-sso-ad2d1fa/mobile-03-lobby-after-auth.png) |
+| 回 21 點以大廳帳號進入；REST 與 WebSocket 各取一張票證，`aud=blackjack`、`jti` 不同 | 113 ms 到「已連線」 ![](screenshots/lobby-sso-ad2d1fa/desktop-05-game-lobby.png) | 112 ms ![](screenshots/lobby-sso-ad2d1fa/mobile-05-game-lobby.png) |
+| 下注 $10、停牌（K Q 對莊家 10 7） | 3244 ms，贏 +$10，餘額 1010 ![](screenshots/lobby-sso-ad2d1fa/desktop-round-result.png) | 3269 ms，餘額 1020 ![](screenshots/lobby-sso-ad2d1fa/mobile-round-result.png) |
+| 用過的票證再打 `POST /api/blackjack/login` | 401 `票證已使用過` | 401 `票證已使用過` |
+| 登出 | 大廳 `/api/session` 回 `{"user":null}` ![](screenshots/lobby-sso-ad2d1fa/desktop-07-after-logout.png) | 同左 ![](screenshots/lobby-sso-ad2d1fa/mobile-07-after-logout.png) |
+| 錯票 | 竄改 `sub` →「票證簽章無效」 ![](screenshots/lobby-sso-ad2d1fa/desktop-08-bad-ticket-tampered.png) | 給 `memory` 的票證 →「票證不是給這款遊戲的」 ![](screenshots/lobby-sso-ad2d1fa/mobile-08-bad-ticket-wrong-audience.png)；已用過的票證 →「票證已使用過」 ![](screenshots/lobby-sso-ad2d1fa/mobile-08-bad-ticket-replay.png) |
+
+資料庫（兩個流程都登出後查）：
+
+| 資料庫 | 結果 | 截圖 |
+|--------|------|------|
+| 大廳 AccountStore（本機 SQLite） | `users` 1 筆實測帳號；該帳號 `sessions` 0 筆；`plays` 0 筆 | ![](screenshots/lobby-sso-ad2d1fa/db-lobby-accountstore.png) |
+| Game Hub（假 RTDB） | `blackjack-players/lobby-<users.id>` 餘額 1020、勝 2、敗 0、共 2 局 | ![](screenshots/lobby-sso-ad2d1fa/db-game-hub-players.png) |
+
+一次性檢查的自動測試：`tests/lobby.spec.ts` SSO-06（同一張票證 REST、WebSocket 都只能用一次；沒有 `jti` 的票證以 payload 雜湊判斷）。已用編號只存在 Game Hub 記憶體，重啟後清空，多個實例之間不共享。
+
 ## 負向檢查
 
 | 輸入 | 結果 | 證據 |
@@ -55,8 +88,8 @@
 
 1. love-letter-server：`yanchen184/fix-blackjack-hub` 與 `yanchen184/blackjack-lobby-sso` 目前只在本機。推上去之前要先確認 Railway 的 PR 預覽環境不會連到正式 Firebase，再合併、部署，並在 Railway 設 `LOBBY_ORIGIN`。
 2. 前端：部署到 `*.yanchen.app` 的子網域。`github.io` 讀不到大廳的 session cookie，也不在大廳 CORS 允許清單內，大廳按鈕在那裡不會出現帳號。
-3. game-lobby：`games.json` 的 `blackjack` 項目要填上正式網址並改成可玩。
-4. 建議（本次沒改 game-lobby）：大廳登入頁的 `return` 只接受同網域網址，本機測試登入後會停在大廳首頁；可加上 localhost 例外，方便本機開發。
+3. game-lobby：`games.json` 的 `blackjack` 項目要填 `url`、`origins`（前端正式網址，例如 `https://blackjack.yanchen.app`）並改成 `live`，再部署大廳。沒有 `origins`，大廳不發 `aud=blackjack` 的票證。
+4. love-letter-server 合併時要包含 `bd7eedb`（票證只能登入一次）。
 
 ## 未驗證
 
