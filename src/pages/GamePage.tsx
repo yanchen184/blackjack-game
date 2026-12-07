@@ -242,7 +242,7 @@ export default function GamePage({
                         }`}
                       >
                         {result.playerName}: {outcomeText}
-                        {result.payout !== 0 && ` (${result.payout > 0 ? '+' : ''}$${result.payout})`}
+                        {result.payout !== 0 && ` (${result.payout > 0 ? '+' : '-'}$${Math.abs(result.payout)})`}
                       </div>
                     );
                   })}

@@ -57,3 +57,12 @@ npx playwright test
 | 自訂網域 `blackjack.yanchen.app` | `wrangler.toml` 的 `routes` |
 
 手動部署：`npx wrangler login` 後執行 `npm run deploy`。
+
+## 正式站驗收
+
+```bash
+node scripts/prod-accept.mjs card     # 從 game.yanchen.app 卡片進入
+node scripts/prod-accept.mjs direct   # 從 blackjack.yanchen.app 首頁進入
+```
+
+兩個大廳帳號（桌機 1440、手機 390）同桌打一局再登出。截圖與 `report.json` 存在 `artifacts/prod/<模式>-<run>/`，帳密存在 `artifacts/prod/accounts.json`。這兩個路徑都不進 git。

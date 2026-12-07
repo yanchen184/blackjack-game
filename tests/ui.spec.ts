@@ -64,7 +64,7 @@ test('UI-02 公布結果後才能按「下一局」，按下後可再玩完一�
   await page.getByRole('button', { name: '下一局' }).click()
   await page.getByRole('button', { name: '下注 $10' }).click()
   await page.getByRole('button', { name: '停牌' }).click()
-  await expect(page.getByText('test-a: 輸了 ($-10)')).toBeVisible()
+  await expect(page.getByText('test-a: 輸了 (-$10)')).toBeVisible()
   await expect(page.getByText('$980').first()).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/second-round.png` })
 })
@@ -93,7 +93,7 @@ test('UI-05 牌局中斷線，自動重連後回到原牌局並可停牌結算',
   await expect.poll(() => sockets.length, { timeout: 10_000 }).toBe(opened + 1)
   await expect(page.getByRole('button', { name: '停牌' })).toBeVisible()
   await page.getByRole('button', { name: '停牌' }).click()
-  await expect(page.getByText('test-a: 輸了 ($-10)')).toBeVisible()
+  await expect(page.getByText('test-a: 輸了 (-$10)')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/reconnect.png` })
 })
 
