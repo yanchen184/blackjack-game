@@ -19,7 +19,10 @@ interface UseWebSocketReturn {
   lastCard: Card | null;
   dealerCards: Card[];
   // Actions
-  login: (player: PlayerData) => void;
+  /** credentials 在每次連線（含重連）時呼叫，大廳票證只有 5 分鐘，所以每次都要新的。 */
+  login: (player: PlayerData, credentials?: Credentials) => void;
+  /** 清掉登入身分並換一條未登入的連線。 */
+  logout: () => void;
   createRoom: (settings?: Partial<{ minBet: number; maxBet: number; maxPlayers: number }>) => void;
   joinRoom: (roomId: string) => void;
   leaveRoom: () => void;
@@ -31,16 +34,25 @@ interface UseWebSocketReturn {
   double: () => void;
 }
 
-async function sendLogin(ws: WebSocket): Promise<void> {
+export type LoginData = { idToken: string } | { lobbyTicket: string };
+export type Credentials = () => Promise<LoginData | null>;
+
+export const googleCredentials: Credentials = async () => {
   const idToken = await getIdToken();
-  if (idToken && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: 'LOGIN', data: { idToken } }));
+  return idToken ? { idToken } : null;
+};
+
+async function sendLogin(ws: WebSocket, credentials: Credentials): Promise<void> {
+  const data = await credentials();
+  if (data && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'LOGIN', data }));
   }
 }
 
 export function useWebSocket(): UseWebSocketReturn {
   const wsRef = useRef<WebSocket | null>(null);
   const playerRef = useRef<PlayerData | null>(null);
+  const credentialsRef = useRef<Credentials>(googleCredentials);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldReconnectRef = useRef(true);
 
@@ -78,7 +90,7 @@ export function useWebSocket(): UseWebSocketReturn {
 
         // Re-login if we have player data
         if (playerRef.current) {
-          sendLogin(ws).catch(() => setLastError('登入失敗，請重新登入'));
+          sendLogin(ws, credentialsRef.current).catch(() => setLastError('登入失敗，請重新登入'));
         }
       };
 
@@ -165,7 +177,9 @@ export function useWebSocket(): UseWebSocketReturn {
               break;
 
             case 'ERROR':
-              setLastError(msg.message || 'Unknown error');
+              setLastError(msg.code === 'LOBBY_TICKET_INVALID'
+                ? `大廳帳號驗證失敗：${msg.message}，請重新登入`
+                : msg.message || 'Unknown error');
               setTimeout(() => setLastError(null), 3000);
               break;
 
@@ -226,14 +240,27 @@ export function useWebSocket(): UseWebSocketReturn {
     }
   }, []);
 
-  const login = useCallback((player: PlayerData) => {
+  const login = useCallback((player: PlayerData, credentials: Credentials = googleCredentials) => {
     playerRef.current = player;
+    credentialsRef.current = credentials;
     setLoggedIn(false);
     const ws = wsRef.current;
     // 連線尚未開啟時，由 onopen 登入
     if (ws?.readyState === WebSocket.OPEN) {
-      sendLogin(ws).catch(() => setLastError('登入失敗，請重新登入'));
+      sendLogin(ws, credentials).catch(() => setLastError('登入失敗，請重新登入'));
     }
+  }, []);
+
+  const logout = useCallback(() => {
+    playerRef.current = null;
+    credentialsRef.current = googleCredentials;
+    setLoggedIn(false);
+    setRoom(null);
+    setResults(null);
+    setLastCard(null);
+    setDealerCards([]);
+    // Hub 的連線一旦登入就綁定帳號，關掉後由 onclose 重連成未登入的新連線
+    wsRef.current?.close();
   }, []);
 
   const createRoom = useCallback((settings?: Partial<{ minBet: number; maxBet: number; maxPlayers: number }>) => {
@@ -282,6 +309,7 @@ export function useWebSocket(): UseWebSocketReturn {
     lastCard,
     dealerCards,
     login,
+    logout,
     createRoom,
     joinRoom,
     leaveRoom,
