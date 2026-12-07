@@ -38,6 +38,13 @@ Worker SHALL 以 `dist/` 為靜態資產，並把 `/health`、`/ws/blackjack`、
 - **WHEN** 查看 `worker/index.js` 與 `wrangler.toml`
 - **THEN** `/__test/*` 只在 `TEST_MODE` 為 `1` 時轉給 Game Hub，否則回 404；`wrangler.toml` 沒有設定 `TEST_MODE`
 
+### Requirement: 正式站驗收
+`scripts/prod-accept.mjs` SHALL 用 Playwright 對正式站（`https://game.yanchen.app` 大廳、`https://blackjack.yanchen.app` 遊戲）開兩個瀏覽器 context：桌機 1440 與手機 390 各用一個大廳帳號。腳本跑完的流程是：登入 → 進遊戲並核對身分 → 同桌各下注 $10 打完一局 → 核對結算後的餘額 → 登出並確認 `/api/session` 回 `user: null`。每一步都截圖到 `artifacts/prod/<模式>-<run>/`。`direct` 模式從遊戲首頁的「用遊戲王大廳帳號登入」進入，`card` 模式從大廳卡片的「開始遊戲」進入。
+
+#### Scenario: 從大廳卡片進入（正式站實測）
+- **WHEN** 執行 `node scripts/prod-accept.mjs card`
+- **THEN** 兩個帳號都以大廳名稱進入 21 點並同桌打完一局，餘額依結算增減，兩人登出後大廳 session 為空，`report.json` 的 `ok` 為 `true`
+
 ### Requirement: 缺口：牌桌只存在記憶體
 房間與連線 SHALL 目前只存在 Durable Object 記憶體；玩家餘額、戰績與已用票證存在 Durable Object 儲存。
 
@@ -54,6 +61,8 @@ Worker SHALL 以 `dist/` 為靜態資產，並把 `/health`、`/ws/blackjack`、
 | 路由與同網域 | `wrangler.toml`、`worker/index.js` | 讀設定 |
 | 部署前檢查 | `.github/workflows/deploy.yml` | 讀設定 |
 | 測試隔離 | `tests/support/` | 53 支 Playwright 測試在此設定下通過 |
+| 正式站驗收（遊戲首頁進入） | `artifacts/prod/direct-pnibv/`（房間 BU2NMH） | 2026-12-08 通過 |
+| 正式站驗收（大廳卡片進入） | `artifacts/prod/card-pu10d/`（房間 T24Q8F） | 2026-12-08 通過 |
 
 讀碼得出、未實測：
 
