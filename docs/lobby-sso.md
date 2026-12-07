@@ -73,7 +73,7 @@
 | 連不上大廳 | 大廳按鈕停用，Google 登入仍可用 | `tests/lobby-ui.spec.ts` SSO-UI-04 |
 | Hub log | 不含票證 | `tests/lobby.spec.ts` SSO-05 |
 
-自動測試用 `tests/support/lobby.ts` 的假大廳（只提供 JWKS，用同一把私鑰簽票）。執行：`BLACKJACK_SERVER_DIR=<love-letter-server 路徑> npx playwright test`。
+自動測試用 `tests/support/lobby.ts` 的假大廳（只提供 JWKS，用同一把私鑰簽票）。執行：`npx playwright test`（會自動啟動測試模式的 `wrangler dev`）。
 
 ## 設定
 
@@ -84,17 +84,13 @@
 
 票證 `aud` 固定為 `blackjack`（`src/lobby.ts` 的 `LOBBY_GAME_ID`），必須和大廳 `games.json` 的遊戲 id 相同。
 
-## 正式上線前要做
+## 部署
 
-1. love-letter-server：`yanchen184/fix-blackjack-hub` 與 `yanchen184/blackjack-lobby-sso` 目前只在本機。推上去之前要先確認 Railway 的 PR 預覽環境不會連到正式 Firebase，再合併、部署，並在 Railway 設 `LOBBY_ORIGIN`。
-2. 前端：部署到 `*.yanchen.app` 的子網域。`github.io` 讀不到大廳的 session cookie，也不在大廳 CORS 允許清單內，大廳按鈕在那裡不會出現帳號。
-3. game-lobby：`games.json` 的 `blackjack` 項目要填 `url`、`origins`（前端正式網址，例如 `https://blackjack.yanchen.app`）並改成 `live`，再部署大廳。沒有 `origins`，大廳不發 `aud=blackjack` 的票證。
-4. love-letter-server 合併時要包含 `bd7eedb`（票證只能登入一次）。
+Game Hub 已移進本 repo 的 `worker/`（Cloudflare Worker + Durable Object），與前端一起部署在 `https://blackjack.yanchen.app`，部署方式見 `README.md`。大廳 `games.json` 的 `blackjack` 項目需登記 `url` 與 `origins: ["https://blackjack.yanchen.app"]`，大廳才會發 `aud=blackjack` 的票證。
 
 ## 未驗證
 
 - 正式大廳 `game.yanchen.app` 與跨子網域 cookie：只在本機 `localhost` 驗過。
-- Railway 部署：後端沒有推送。
 - 真實 Google 登入：測試以替身取代 Firebase 驗證；大廳登入與 Google 登入共存只在替身下驗過。
 - 直接開 21 點網址不會在大廳 `plays` 留下紀錄；要不要記錄由大廳決定。
 - 大廳帳號與 Google 帳號是兩個獨立的 21 點玩家，餘額不會合併。

@@ -84,7 +84,7 @@ npx -y @fission-ai/openspec@2.3.0 validate --specs --strict --no-interactive
 
 測試會替換洗牌與登入驗證，並使用本機假資料庫。**不要直接啟動後端來測試：沒有設定 `FIREBASE_DATABASE_URL` 時，它會連到正式資料庫。**
 
-畫面截圖在 `dist/screenshots/`，執行測試時重新產生。
+畫面截圖在 `artifacts/screenshots/`，執行測試時重新產生。
 
 本次未附資料庫截圖，原因：測試用的是記憶體假資料庫，沒有可截圖的查詢介面；存入的值由 ACCT-01～ACCT-03、ACCT-06 檢查。
 

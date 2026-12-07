@@ -1,0 +1,24 @@
+name = "blackjack-game"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+account_id = "b6ff8eae4c9ac9505440257f3d0a0bfe"
+workers_dev = false
+routes = [{ pattern = "blackjack.yanchen.app", custom_domain = true }]
+
+[vars]
+LOBBY_ORIGIN = "https://game.yanchen.app"
+FIREBASE_PROJECT_ID = "game-hub-d2bbf"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/ws/*", "/health", "/__test/*"]
+
+[[durable_objects.bindings]]
+name = "BLACKJACK_HUB"
+class_name = "BlackjackHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BlackjackHub"]

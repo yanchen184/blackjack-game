@@ -5,7 +5,7 @@
 
 import type { PlayerData, RoomListItem } from './types';
 
-const API_URL = import.meta.env.VITE_API_URL || 'https://love-letter-server-production.up.railway.app';
+const API_URL = import.meta.env.VITE_API_URL || location.origin;
 
 /**
  * Login with Firebase ID Token

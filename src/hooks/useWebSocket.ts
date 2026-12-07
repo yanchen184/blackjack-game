@@ -7,7 +7,7 @@ import { useRef, useCallback, useEffect, useState } from 'react';
 import type { WSMessage, PlayerData, RoomState, RoomListItem, GameResult, Card } from '../types';
 import { getIdToken } from '../firebase';
 
-const WS_URL = import.meta.env.VITE_WS_URL || 'wss://love-letter-server-production.up.railway.app';
+const WS_URL = import.meta.env.VITE_WS_URL || location.origin.replace(/^http/, 'ws');
 
 interface UseWebSocketReturn {
   connected: boolean;
