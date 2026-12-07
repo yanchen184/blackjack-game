@@ -1,7 +1,7 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import { startHub, type Hub } from './support/hub'
 
-const SHOTS = 'dist/screenshots'
+const SHOTS = 'artifacts/screenshots'
 const FIREBASE_STUB = `
 const user = { uid: 'test-a', email: 'a@example.test', displayName: 'a' }
 let listener = () => {}

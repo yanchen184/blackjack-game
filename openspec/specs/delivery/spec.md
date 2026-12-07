@@ -2,55 +2,59 @@
 
 ## Purpose
 
-前端建置與部署，以及安全的測試方式。程式基準為本分支的前端，以及 `love-letter-server` 分支 `yanchen184/fix-blackjack-hub`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+建置、測試與部署，以及安全的測試方式。程式基準為本 repo 的前端（`src/`）與 Cloudflare Worker 後端（`worker/`）。前端與後端由同一個 Worker 部署在 `https://blackjack.yanchen.app`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
 
 ## Requirements
 
 ### Requirement: 前端建置
-前端 SHALL 可完成正式建置。
+前端 SHALL 可完成正式建置，輸出到 `dist/`，以根路徑 `/` 提供。
 
 #### Scenario: 建置（指令檢查）
 - **WHEN** 執行 `npm run build`
 - **THEN** 建置成功
 
-### Requirement: 部署條件
-前端 SHALL 只在 push 到 main／master 或手動觸發 workflow 時部署到 GitHub Pages。
+### Requirement: 同網域部署
+Worker SHALL 以 `dist/` 為靜態資產，並把 `/health`、`/ws/blackjack`、`/api/blackjack/*` 交給名為 `blackjack` 的 Durable Object `BlackjackHub`；前端未設定 `VITE_API_URL`、`VITE_WS_URL` 時連到目前網址的同網域。
+
+#### Scenario: 路由（設定檔檢查）
+- **WHEN** 查看 `wrangler.toml`、`worker/index.js`、`src/api.ts`、`src/hooks/useWebSocket.ts`
+- **THEN** 自訂網域為 `blackjack.yanchen.app`，`run_worker_first` 含 `/api/*`、`/ws/*`、`/health`，其餘路徑走靜態資產並以 `index.html` 作 SPA fallback
+
+### Requirement: 部署前檢查
+`.github/workflows/deploy.yml` SHALL 在 PR 與 push 到 master 時執行 lint、建置與 Playwright 測試；只有 push 到 master（或手動觸發於 master）且測試通過時才以 `wrangler deploy` 部署，部署後檢查線上首頁載入本次建置的資產且 `/health` 回 `running`。
 
 #### Scenario: 只開 PR（設定檔檢查）
 - **WHEN** 開 PR 而沒有合併
-- **THEN** 不觸發部署
+- **THEN** 只執行 test job，不執行 deploy job
+
+#### Scenario: 合併到 master（設定檔檢查）
+- **WHEN** push 到 master
+- **THEN** test job 通過後 deploy job 以 repo secret `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 部署並驗證線上版
 
 ### Requirement: 測試不接觸正式資料
-自動測試 SHALL 只連本機後端與本機假資料庫。
+自動測試 SHALL 只連本機的測試模式 `wrangler dev`（`tests/support/worker-server.mjs`），玩家資料寫入 `.wrangler/test/state` 的本機 Durable Object 儲存，大廳票證由本機假大廳簽發。`/__test/*` 端點只在 `TEST_MODE=1` 時存在。
 
-#### Scenario: 後端連外（測試支援檔）
-- **WHEN** 測試中的後端要以 fetch 連到非本機位址
-- **THEN** 連線被擋下
+#### Scenario: 測試模式端點（設定檔檢查）
+- **WHEN** 查看 `worker/index.js` 與 `wrangler.toml`
+- **THEN** `/__test/*` 只在 `TEST_MODE` 為 `1` 時轉給 Game Hub，否則回 404；`wrangler.toml` 沒有設定 `TEST_MODE`
 
-### Requirement: 缺口：沒有可用的線上版
-目前前端與後端的網址 SHALL 都回 404。
+### Requirement: 缺口：牌桌只存在記憶體
+房間與連線 SHALL 目前只存在 Durable Object 記憶體；玩家餘額、戰績與已用票證存在 Durable Object 儲存。
 
-#### Scenario: 開啟網址（2026-12-05 檢查）
-- **WHEN** 開啟 GitHub Pages 網址與後端 `/health`
-- **THEN** 兩者都回 404
-
-### Requirement: 缺口：部署前沒有檢查
-部署流程目前 SHALL 只安裝與建置，不執行 lint 或測試。
-
-#### Scenario: lint 與測試（設定檔檢查）
-- **WHEN** 查看 `.github/workflows/deploy.yml`
-- **THEN** 沒有執行 `npm run lint` 或 `npm test` 的步驟；目前 lint 沒有錯誤，但之後出錯也不會擋下部署
+#### Scenario: Game Hub 重啟（讀碼）
+- **WHEN** Durable Object 重新建立後玩家重連
+- **THEN** 原牌桌不在 `rooms` 中，玩家回到大廳；玩家資料仍從儲存讀出
 
 ## Evidence and limits
 
 | 條件 | 證據 | 狀態 |
 |---|---|---|
 | 前端建置 | `npm run build` | 通過 |
-| 部署條件 | `.github/workflows/deploy.yml` | 只讀設定，未觸發 |
-| 測試隔離 | `tests/support/` | 測試都在此設定下執行；未另測擋下連線 |
-| 線上版 | `curl` | 404 |
 | lint | `npm run lint` | 通過，0 個錯誤 |
+| 路由與同網域 | `wrangler.toml`、`worker/index.js` | 讀設定 |
+| 部署前檢查 | `.github/workflows/deploy.yml` | 讀設定 |
+| 測試隔離 | `tests/support/` | 53 支 Playwright 測試在此設定下通過 |
 
 讀碼得出、未實測：
 
-- Railway 的部署狀態沒有查。
+- Durable Object 被逐出記憶體時，進行中的牌桌會消失。

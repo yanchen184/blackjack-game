@@ -1,15 +1,14 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { GameResult, RoomState } from '../../src/types'
 import { startFakeLobby, type FakeLobby } from './lobby'
 
 export const HUB_PORT = Number(process.env.BLACKJACK_HUB_PORT ?? 8791)
-/** 測試用的斷線保留時間（正式環境為 30 秒）。 */
+/** 測試用的斷線保留時間（正式環境為 30 秒），見 worker-server.mjs。 */
 export const RECONNECT_TIMEOUT_MS = 4000
+
+const HUB_URL = `http://127.0.0.1:${HUB_PORT}`
+const WORKER_LOG = path.resolve(process.env.WORKER_LOG ?? '.wrangler/test/worker.log')
 
 type Json = Record<string, unknown>
 
@@ -22,91 +21,59 @@ export interface Message {
   results?: GameResult[]
 }
 
+/** 儲存在 Worker 的玩家紀錄（欄位見 worker/players.js）。 */
+export type PlayerRecord = Json & { name?: string; balance?: number; stats?: Json }
+
 export interface Hub {
-  db: Map<string, Json>
-  /** 測試用大廳，Hub 以它的 origin 當 LOBBY_ORIGIN。 */
+  /** 測試用大廳，Worker 以它的 origin 當 LOBBY_ORIGIN。 */
   lobby: FakeLobby
-  /** 設為 true 時，資料庫對所有請求回 503。 */
-  database: { down: boolean }
-  exited: () => boolean
+  player: (id: string) => Promise<PlayerRecord | undefined>
+  players: () => Promise<Record<string, PlayerRecord>>
+  setPlayer: (id: string, record: PlayerRecord) => Promise<void>
+  /** 設為 true 時，玩家資料的讀寫都失敗。 */
+  setStorageDown: (down: boolean) => Promise<void>
+  /** 本次 startHub 之後 Worker 印出的 log。 */
   log: () => string
   stop: () => Promise<void>
 }
 
-async function startDatabase(db: Map<string, Json>, state: Hub['database']): Promise<Server> {
-  const server = createServer(async (req, res) => {
-    const key = (req.url ?? '').slice(1).replace(/\.json$/, '')
-    let body = ''
-    for await (const chunk of req) body += chunk
-    if (state.down) {
-      res.statusCode = 503
-      res.end()
-      return
-    }
-    if (req.method === 'PUT') db.set(key, JSON.parse(body))
-    if (req.method === 'PATCH') db.set(key, { ...db.get(key), ...JSON.parse(body) })
-    res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify(db.get(key) ?? null))
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return server
+async function call(pathname: string, body?: Json): Promise<Json> {
+  const response = await fetch(`${HUB_URL}${pathname}`, body ? { method: 'POST', body: JSON.stringify(body) } : {})
+  if (!response.ok) throw new Error(`${pathname} 回 ${response.status}`)
+  return (await response.json()) as Json
 }
 
-async function waitUntilReady(child: ChildProcess, log: () => string): Promise<void> {
-  const deadline = Date.now() + 10_000
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) break
-    if (log().includes('Status: Running')) return
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  }
-  throw new Error(`Game Hub 沒有啟動：\n${log()}`)
-}
-
-/** cards 是固定牌序，以空白分隔；依玩家兩張、莊家兩張、補牌的順序發出。 */
+/**
+ * 清空 Worker 的房間、連線與儲存資料，並啟動測試用大廳。
+ * cards 是固定牌序，以空白分隔；依玩家兩張、莊家兩張、補牌的順序發出。
+ */
 export async function startHub(cards = ''): Promise<Hub> {
-  const cwd = process.env.BLACKJACK_SERVER_DIR
-  if (!cwd || !existsSync(path.join(cwd, 'games/blackjack/room.js'))) {
-    throw new Error('請把 BLACKJACK_SERVER_DIR 設為 love-letter-server 的路徑')
-  }
-
-  const db = new Map<string, Json>()
-  const state = { down: false }
-  const database = await startDatabase(db, state)
   const lobby = await startFakeLobby()
-  const preload = path.join(path.dirname(fileURLToPath(import.meta.url)), 'hub-preload.cjs')
-  let output = ''
-  const child = spawn(process.execPath, ['-r', preload, 'server.js'], {
-    cwd,
-    env: {
-      ...process.env,
-      PORT: String(HUB_PORT),
-      FIREBASE_DATABASE_URL: `http://127.0.0.1:${(database.address() as AddressInfo).port}`,
-      BLACKJACK_TEST_CARDS: cards,
-      RECONNECT_TIMEOUT_MS: String(RECONNECT_TIMEOUT_MS),
-      LOBBY_ORIGIN: lobby.origin,
-    },
-  })
-  child.stdout.on('data', (chunk) => (output += chunk))
-  child.stderr.on('data', (chunk) => (output += chunk))
-
-  const stop = async () => {
-    if (child.exitCode === null) {
-      const exit = new Promise((resolve) => child.once('exit', resolve))
-      child.kill()
-      await exit
-    }
-    database.closeAllConnections()
-    await new Promise((resolve) => database.close(resolve))
-    await lobby.close()
-  }
-
   try {
-    await waitUntilReady(child, () => output)
+    await call('/__test/reset', { cards })
   } catch (error) {
-    await stop()
+    await lobby.close()
     throw error
   }
-  return { db, lobby, database: state, exited: () => child.exitCode !== null, log: () => output, stop }
+  const logStart = statSync(WORKER_LOG).size
+  const players = async () => (await call('/__test/players')).players as Record<string, PlayerRecord>
+
+  return {
+    lobby,
+    players,
+    player: async (id) => (await players())[id],
+    setPlayer: async (id, record) => {
+      await call('/__test/players', { id, record })
+    },
+    setStorageDown: async (down) => {
+      await call('/__test/storage', { down })
+    },
+    log: () => readFileSync(WORKER_LOG).subarray(logStart).toString('utf8'),
+    stop: async () => {
+      await call('/__test/reset', { cards: '' })
+      await lobby.close()
+    },
+  }
 }
 
 export class Player {

@@ -1,39 +1,74 @@
-name: Deploy to GitHub Pages
+name: Test and deploy to blackjack.yanchen.app
+
 on:
+  pull_request:
   push:
-    branches: [main, master]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SITE_URL: https://blackjack.yanchen.app
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: 22
+          cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          path: ./dist
+          name: playwright-artifacts
+          path: |
+            artifacts/
+            .wrangler/test/worker.log
 
   deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    needs: build
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: cloudflare-blackjack
+      cancel-in-progress: false
     steps:
-      - uses: actions/deploy-pages@v4
-        id: deployment
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: 4.171.1
+          command: deploy
+      - name: 驗證線上首頁資產與 Game Hub
+        run: |
+          asset=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist/index.html)
+          for i in $(seq 1 24); do
+            if curl -sS "$SITE_URL/?t=$i" | grep -q "$asset" \
+              && curl -sS "$SITE_URL/health" | grep -q '"status":"running"'; then
+              echo "首頁載入 $asset，/health: $(curl -sS "$SITE_URL/health")"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "首頁未載入 $asset 或 /health 異常"
+          exit 1

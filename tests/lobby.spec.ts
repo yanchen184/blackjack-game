@@ -30,7 +30,7 @@ test('SSO-01 大廳票證登入：帳號 ID 由伺服器從票證取得，新帳
   hub = await startHub()
   const player = await Player.loginWithTicket('lobby', await hub.lobby.sign())
   expect(player.messages.find((m) => m.type === 'LOGGED_IN')?.playerId).toBe(LOBBY_ID)
-  expect(hub.db.get(`blackjack-players/${LOBBY_ID}`)).toMatchObject({ name: '大廳測試玩家', balance: 1000 })
+  expect(await hub.player(LOBBY_ID)).toMatchObject({ name: '大廳測試玩家', balance: 1000 })
 })
 
 test('SSO-02 REST 登入接受大廳票證，錯票回 401', async () => {
@@ -60,7 +60,7 @@ test('SSO-03 錯票不能登入，回 LOBBY_TICKET_INVALID 並寫明原因', asy
   }
   player.send('CREATE_ROOM')
   expect((await player.wait('ERROR')).message).toBe('Please login first')
-  expect([...hub.db.keys()].filter((key) => key.startsWith('blackjack-players/'))).toEqual([])
+  expect(Object.keys(await hub!.players())).toEqual([])
 })
 
 test('SSO-04 大廳玩家與 Google 玩家同桌打完一局，餘額與戰績寫回各自帳號', async () => {
@@ -85,8 +85,8 @@ test('SSO-04 大廳玩家與 Google 玩家同桌打完一局，餘額與戰績�
     [LOBBY_ID, 1010],
     ['test-b', 990],
   ])
-  await expect.poll(() => hub?.db.get(`blackjack-players/${LOBBY_ID}`)).toMatchObject({ balance: 1010, stats: { wins: 1, totalGames: 1 } })
-  await expect.poll(() => hub?.db.get('blackjack-players/test-b')).toMatchObject({ balance: 990, stats: { losses: 1 } })
+  await expect.poll(() => hub!.player(LOBBY_ID)).toMatchObject({ balance: 1010, stats: { wins: 1, totalGames: 1 } })
+  await expect.poll(() => hub!.player('test-b')).toMatchObject({ balance: 990, stats: { losses: 1 } })
 })
 
 test('SSO-05 大廳票證不寫進 log', async () => {
@@ -94,7 +94,7 @@ test('SSO-05 大廳票證不寫進 log', async () => {
   const ticket = await hub.lobby.sign()
   await Player.loginWithTicket('lobby', ticket)
   await restLogin({ lobbyTicket: ticket })
-  expect(hub.log()).toContain('LOGIN')
+  await expect.poll(() => hub!.log()).toContain('LOGIN')
   for (const part of ticket.split('.')) expect(hub.log()).not.toContain(part)
 })
 

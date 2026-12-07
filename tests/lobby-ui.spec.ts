@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { startHub, type Hub } from './support/hub'
 import type { TicketClaims } from './support/lobby'
 
-const SHOTS = 'dist/screenshots'
+const SHOTS = 'artifacts/screenshots'
 const SUB = '0b6f1c2e-6a59-4c1e-9a43-5f0d6c7e8a91'
 const LOBBY_ID = `lobby-${SUB}`
 /** 不連真的 Firebase；Google 帳號未登入。 */
@@ -78,7 +78,7 @@ test('SSO-UI-01 已登入大廳：進入 21 點、玩完一局、餘額寫入、
   await page.getByRole('button', { name: '停牌' }).click()
   await expect(page.getByText(/贏了 \(\+\$10\)/)).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/sso-result.png` })
-  await expect.poll(() => (hub!.db.get(`blackjack-players/${LOBBY_ID}`) as { balance?: number })?.balance).toBe(1010)
+  await expect.poll(async () => (await hub!.player(LOBBY_ID))?.balance).toBe(1010)
 
   await page.getByRole('button', { name: '← 離開' }).click()
   await page.getByRole('button', { name: '登出' }).click()
@@ -93,7 +93,7 @@ test('SSO-UI-02 未登入大廳：按鈕帶著目前網址轉到大廳登入頁'
   await expect(page.getByRole('heading', { name: '遊戲王大廳登入' })).toBeVisible()
   const url = new URL(page.url())
   expect(url.origin).toBe(hub!.lobby.origin)
-  expect(url.searchParams.get('return')).toMatch(/\/blackjack-game\/$/)
+  expect(new URL(url.searchParams.get('return') ?? '').pathname).toBe('/')
 })
 
 test('SSO-UI-03 票證過期：登入頁顯示原因且不建立玩家', async ({ page }) => {
@@ -102,7 +102,7 @@ test('SSO-UI-03 票證過期：登入頁顯示原因且不建立玩家', async (
   await page.getByRole('button', { name: '以大廳帳號「大廳測試玩家」進入' }).click()
   await expect(page.getByText('大廳帳號登入失敗：票證已過期')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/sso-expired.png` })
-  expect([...hub!.db.keys()].filter((key) => key.startsWith('blackjack-players/'))).toEqual([])
+  expect(Object.keys(await hub!.players())).toEqual([])
 })
 
 test('SSO-UI-04 連不上大廳：大廳按鈕停用，Google 登入仍可用', async ({ page }) => {

@@ -21,7 +21,7 @@ async function join(player: Player, roomId: string): Promise<void> {
 /** 單人開桌並下注，回到已發牌的狀態。 */
 async function deal(cards: string, bet = 10, balance = 1000): Promise<Player> {
   hub = await startHub(cards)
-  hub.db.set('blackjack-players/test-a', { name: 'test-a', balance })
+  await hub.setPlayer('test-a', { name: 'test-a', balance })
   const player = await Player.login('test-a')
   await createRoom(player)
   player.send('START_BETTING')
@@ -110,7 +110,7 @@ test('RULE-13 補牌後或餘額不足時不能加倍', async () => {
 
 test('ROOM-01 只有房主能開始，下注須在限額與餘額內', async () => {
   hub = await startHub()
-  hub.db.set('blackjack-players/test-a', { name: 'test-a', balance: 100 })
+  await hub.setPlayer('test-a', { name: 'test-a', balance: 100 })
   const host = await Player.login('test-a')
   const guest = await Player.login('test-b')
   await join(guest, await createRoom(host))
@@ -158,7 +158,7 @@ test('ROOM-04 結算 5 秒後回到等待，可再開一局', async () => {
 test('ACCT-01 新玩家得到 1000 元，無效 token 不能登入', async () => {
   hub = await startHub()
   expect((await login({ idToken: 'test-new' })).player).toMatchObject({ id: 'test-new', balance: 1000 })
-  expect(hub.db.get('blackjack-players/test-new')).toMatchObject({ balance: 1000 })
+  expect(await hub.player('test-new')).toMatchObject({ balance: 1000 })
   expect((await login({ idToken: 'bad' })).status).toBe(500)
 })
 
@@ -302,8 +302,8 @@ test('ACCT-03 以 token 決定身分與餘額，不採用客戶端送的玩家 I
   attacker.send('PLACE_BET', { amount: 10 })
   attacker.send('STAND')
   await attacker.wait('GAME_RESULT')
-  expect(hub.db.get('blackjack-players/test-victim')).toMatchObject({ balance: 1000 })
-  expect(hub.db.get('blackjack-players/test-attacker')).toMatchObject({ balance: 1010 })
+  expect(await hub.player('test-victim')).toMatchObject({ balance: 1000 })
+  expect(await hub.player('test-attacker')).toMatchObject({ balance: 1010 })
 })
 
 test('ACCT-04 沒有有效 token 不能進入遊戲', async () => {
@@ -320,19 +320,19 @@ test('ACCT-04 沒有有效 token 不能進入遊戲', async () => {
 test('ACCT-05 登入 token 不寫進 log', async () => {
   hub = await startHub()
   await Player.login('test-a')
-  expect(hub.log()).toContain('LOGIN')
+  await expect.poll(() => hub!.log()).toContain('LOGIN')
   expect(hub.log()).not.toContain('test-a.secret')
 })
 
 test('ACCT-06 資料庫讀取失敗時不能登入，原餘額不變', async () => {
   hub = await startHub()
-  hub.db.set('blackjack-players/test-a', { name: 'a', balance: 5000 })
-  hub.database.down = true
+  await hub.setPlayer('test-a', { name: 'a', balance: 5000 })
+  await hub.setStorageDown(true)
   expect((await login({ idToken: 'test-a' })).status).toBe(500)
   const player = await Player.connect('test-a')
   player.send('LOGIN', { idToken: 'test-a' })
   expect((await player.wait('ERROR')).message).toBe('Login failed')
-  hub.database.down = false
+  await hub.setStorageDown(false)
   expect((await login({ idToken: 'test-a' })).player).toMatchObject({ balance: 5000 })
 })
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-登入、餘額與戰績。測試替換了 Google 登入與 Firebase token 驗證，資料寫入本機的假資料庫。程式基準為本分支的前端，以及 `love-letter-server` 分支 `yanchen184/fix-blackjack-hub`；大廳帳號相關需求的後端基準為其上的本機分支 `yanchen184/blackjack-lobby-sso`（未推送）。大廳帳號的自動測試以假大廳簽票，本機真實大廳的流程見 `docs/lobby-sso.md`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+登入、餘額與戰績。玩家資料存在 Durable Object 儲存（`worker/players.js`）。測試以測試模式的 `wrangler dev` 執行，以 `test-` 開頭的 token 替換 Google 登入與 Firebase token 驗證，資料寫入本機的 Durable Object 儲存。程式基準為本 repo 的前端（`src/`）與 Cloudflare Worker 後端（`worker/`）。大廳帳號的自動測試以假大廳簽票，本機真實大廳的流程見 `docs/lobby-sso.md`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
 
 ## Requirements
 
@@ -11,7 +11,7 @@
 
 #### Scenario: 新玩家（ACCT-01）
 - **WHEN** 以有效 token 第一次登入
-- **THEN** 餘額為 1000 並存入資料庫；無效 token 登入失敗
+- **THEN** 餘額為 1000 並存入玩家資料；無效 token 登入失敗
 
 ### Requirement: 餘額與戰績同步
 結算後 SHALL 儲存餘額與戰績，重新登入時讀回。
@@ -24,7 +24,7 @@
 每局 SHALL 依結果計入勝、敗或平手；blackjack 另計 blackjack 場次，並記錄單局最大贏額。
 
 #### Scenario: 各種結果（ACCT-07）
-- **WHEN** 以 10 元依序平手、贏、爆牌；另在空的資料庫以 10 元拿到 blackjack
+- **WHEN** 以 10 元依序平手、贏、爆牌；另在清空的玩家資料以 10 元拿到 blackjack
 - **THEN** 前者總場次 3、勝 1、敗 1、平手 1、最大贏額 10；後者總場次 1、勝 1、blackjack 1、最大贏額 15
 
 ### Requirement: 登入後進入大廳
@@ -64,18 +64,18 @@ WebSocket 登入 SHALL 只採用登入 token；玩家 ID 與餘額由後端查�
 - **THEN** 登入回應含原房間，輪到第二位，結算時兩人都在
 
 ### Requirement: 讀不到餘額時不能登入
-資料庫讀取失敗時 SHALL 拒絕登入，不給預設餘額。
+玩家資料讀取失敗時 SHALL 拒絕登入，不給預設餘額。
 
-#### Scenario: 資料庫中斷（ACCT-06）
-- **WHEN** 資料庫回 503 時登入
+#### Scenario: 儲存中斷（ACCT-06）
+- **WHEN** 以測試端點 `/__test/storage` 讓玩家資料儲存不可用時登入
 - **THEN** 登入失敗，原餘額不變
 
 ### Requirement: 遊戲王大廳帳號登入
-REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES256 票證；玩家 ID 由後端從票證的 `sub` 取得，為 `lobby-<大廳帳號 ID>`。票證無效時 SHALL 拒絕登入、不建立玩家，並回傳原因。每張票證 SHALL 只能登入一次：有 `jti` 時以 `jti` 為一次性編號，沒有時以 payload 雜湊；已用編號只存在 Game Hub 記憶體，保留到票證過期。
+REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES256 票證；玩家 ID 由後端從票證的 `sub` 取得，為 `lobby-<大廳帳號 ID>`。票證無效時 SHALL 拒絕登入、不建立玩家，並回傳原因。每張票證 SHALL 只能登入一次：有 `jti` 時以 `jti` 為一次性編號，沒有時以 payload 雜湊；已用編號存在 Durable Object 儲存，保留到票證過期後 30 秒。
 
 #### Scenario: 新的大廳帳號（SSO-01）
 - **WHEN** 以有效票證第一次登入
-- **THEN** 玩家 ID 為 `lobby-<sub>`，名稱取自票證，餘額 1000 並存入資料庫
+- **THEN** 玩家 ID 為 `lobby-<sub>`，名稱取自票證，餘額 1000 並存入玩家資料
 
 #### Scenario: REST 登入（SSO-02）
 - **WHEN** 以有效票證呼叫 `POST /api/blackjack/login`；另以錯票呼叫
@@ -135,7 +135,7 @@ REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES25
 
 讀碼得出、未實測：
 
-- 後端讀寫資料庫沒有帶認證；正式資料庫的規則沒有查。
+- 原 Firebase Realtime Database 的 Google 玩家餘額沒有搬到 Durable Object；Google 玩家在新後端從 1000 元開始。
 - 重新整理後會回到登入頁。
 - 登出按鈕只在大廳；牌局中的座位在連線關閉後依斷線規則保留。
 - 正式大廳 `game.yanchen.app` 與跨子網域 cookie 沒有驗過；前端放在 `github.io` 時讀不到大廳 session。
