@@ -2,19 +2,9 @@
  * AuthContext - Firebase 認證狀態管理
  */
 
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { signInWithGoogle, signOutUser, onAuthChange, getIdToken, type User } from '../firebase';
-
-interface AuthContextType {
-  user: User | null;
-  loading: boolean;
-  error: string | null;
-  signIn: () => Promise<User | null>;
-  signOut: () => Promise<void>;
-  getToken: () => Promise<string | null>;
-}
-
-const AuthContext = createContext<AuthContextType | null>(null);
+import { AuthContext, type AuthContextType } from './authContextValue';
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -37,11 +27,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => unsubscribe();
   }, []);
 
-  // Google 登入
+  // Google 登入；loading 只代表初次讀取登入狀態，登入過程由呼叫端自己顯示
   const signIn = useCallback(async (): Promise<User | null> => {
     try {
       setError(null);
-      setLoading(true);
       console.log('[AuthContext] Starting Google sign-in');
       const firebaseUser = await signInWithGoogle();
       console.log('[AuthContext] Sign-in successful:', firebaseUser.email);
@@ -51,8 +40,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
       console.error('[AuthContext] Sign-in error:', message);
       setError(message);
       return null;
-    } finally {
-      setLoading(false);
     }
   }, []);
 
@@ -89,12 +76,4 @@ export function AuthProvider({ children }: AuthProviderProps) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth(): AuthContextType {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
 }

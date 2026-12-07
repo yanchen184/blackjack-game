@@ -249,7 +249,7 @@ export default function GamePage({
                 </div>
               )}
 
-              {isHost && (
+              {isHost && results && (
                 <button
                   onClick={onStartBetting}
                   className="px-8 py-4 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-bold text-xl rounded-xl transition-all shadow-lg shadow-green-500/25"
