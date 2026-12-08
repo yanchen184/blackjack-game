@@ -19,6 +19,7 @@ export default defineConfig({
     {
       command: `npx vite --port ${WEB_PORT} --strictPort`,
       port: WEB_PORT,
+      reuseExistingServer: !process.env.CI,
       env: {
         VITE_API_URL: `http://127.0.0.1:${HUB_PORT}`,
         VITE_WS_URL: `ws://127.0.0.1:${HUB_PORT}`,
@@ -29,6 +30,7 @@ export default defineConfig({
       command: 'node tests/support/worker-server.mjs',
       url: `http://127.0.0.1:${HUB_PORT}/health`,
       timeout: 120_000,
+      reuseExistingServer: !process.env.CI,
     },
   ],
 })

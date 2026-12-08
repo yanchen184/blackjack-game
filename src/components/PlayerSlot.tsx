@@ -69,6 +69,14 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
 
   const dense = !!result;
 
+  const meRow = 'max-sm:justify-center max-sm:gap-x-0 max-sm:divide-x max-sm:divide-white/30 max-sm:[&>*]:px-3';
+  const otherRow = dense
+    ? 'max-sm:flex max-sm:flex-col max-sm:gap-y-0 max-sm:items-start max-sm:min-w-0 max-sm:max-w-[9rem] max-sm:pr-3 max-sm:border-r max-sm:border-white/25'
+    : 'max-sm:grid max-sm:min-w-0 max-sm:flex-1 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-y-0 max-sm:gap-x-2';
+  const badgeClass = badge
+    ? `rounded-md px-2 py-1 ${me ? '' : 'max-sm:py-0.5'} ${dense ? 'sm:py-0.5' : ''} text-center text-sm sm:text-base font-bold whitespace-nowrap tabular-nums ${badge.tone}`
+    : '';
+
   const flash = isWin(result?.outcome) ? 'win-flash' : isLoss(result?.outcome) ? 'lose-flash' : '';
 
   return (
@@ -78,7 +86,7 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
           me ? 'flex-col' : 'max-sm:items-center max-sm:py-1 sm:flex-col'
         } ${frame} ${flash}`}
       >
-        <div className={`flex min-w-0 gap-x-2 gap-y-1 ${me ? 'flex-wrap items-center sm:flex-col sm:items-stretch' : 'max-sm:grid max-sm:min-w-0 max-sm:flex-1 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-y-0 max-sm:gap-x-2 sm:flex-col sm:items-stretch'}`}>
+        <div className={`flex min-w-0 gap-x-2 gap-y-1 ${me ? `flex-wrap items-center sm:flex-col sm:items-stretch ${dense ? meRow : ''}` : `${otherRow} sm:flex-col sm:items-stretch`}`}>
           <p className={`text-center font-bold text-white truncate max-sm:text-left ${me ? '' : 'max-sm:text-sm'} ${dense ? 'sm:text-lg' : 'sm:text-xl'}`} title={player.name}>
             <span>{player.name}</span>
             {me && <span className="ml-1 text-slate-200">(你)</span>}
@@ -106,14 +114,15 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
             size={me ? 'seat' : 'compact'}
             inlineOnMobile={!me}
             dense={dense}
-            className={me ? '' : 'max-sm:ml-auto'}
+            className={me || dense ? '' : 'max-sm:ml-auto'}
+            aside={me && result && badge ? <p className={`${badgeClass} max-sm:rounded-full max-sm:px-6 max-sm:text-lg max-sm:py-0 max-sm:leading-7 max-sm:border-2 max-sm:border-green-500/60`}>{badge.text}</p> : undefined}
           />
         )}
 
         {badge && (
           <p
-            className={`rounded-md px-2 py-1 ${me ? '' : 'max-sm:py-0.5'} ${dense ? 'sm:py-0.5' : ''} text-center text-sm sm:text-base font-bold whitespace-nowrap tabular-nums ${badge.tone} ${
-              me ? (player.status === 'playing' && !result ? 'max-sm:hidden' : '') : 'max-sm:ml-auto max-sm:shrink-0'
+            className={`${badgeClass} ${
+              me ? (result || player.status === 'playing' ? 'max-sm:hidden' : '') : 'max-sm:ml-auto max-sm:shrink-0'
             }`}
           >
             {badge.text}
