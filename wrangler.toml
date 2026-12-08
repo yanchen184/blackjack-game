@@ -13,7 +13,7 @@ FIREBASE_PROJECT_ID = "game-hub-d2bbf"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/ws/*", "/health", "/__test/*"]
+run_worker_first = ["/api/*", "/ws/*", "/health", "/__test/*", "/media/*"]
 
 [[durable_objects.bindings]]
 name = "BLACKJACK_HUB"
