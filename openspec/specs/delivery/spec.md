@@ -46,11 +46,15 @@ Worker SHALL 以 `dist/` 為靜態資產，並把 `/health`、`/ws/blackjack`、
 - **THEN** 兩個帳號都以大廳名稱進入 21 點並同桌打完一局，餘額依結算增減，兩人登出後大廳 session 為空，`report.json` 的 `ok` 為 `true`
 
 ### Requirement: 驗收與宣傳影片
-`scripts/video/record.mjs` SHALL 用 Playwright 在正式站錄兩個大廳帳號（桌機 1440、手機 390）從大廳登入、點 21 點卡片入座、開房加入、下注、行動到結算，並遮蓋 email 與密碼欄位；帳號從 `ACCOUNTS_FILE` 讀。`scripts/video/compose.mjs` SHALL 把兩段錄影並排成 1920x1080，產出驗收影片與宣傳影片。成品放在 `public/media/`，由同一個 Worker 以 `/media/*.mp4` 提供。
+`scripts/video/record.mjs` SHALL 用 Playwright 在正式站錄兩個大廳帳號（桌機 1440、手機 390）從大廳登入、點 21 點卡片入座、開房加入、下注、行動到結算，並遮蓋 email 與密碼欄位；帳號從 `ACCOUNTS_FILE` 讀。`scripts/video/compose.mjs` SHALL 把兩段錄影並排成 1920x1080，產出驗收影片與宣傳影片。成品放在 `public/media/`，由同一個 Worker 以 `/media/*.mp4` 提供；`/media/*` 先進 Worker（`worker/media.js`），帶 `Range` 時回 206 與 `Content-Range`，超出範圍回 416，讓 iOS Safari 能播放。
 
 #### Scenario: 正式站錄影（實測）
 - **WHEN** 執行 `node scripts/video/record.mjs artifacts/video/run4` 再執行 `node scripts/video/compose.mjs artifacts/video/run4`
 - **THEN** `events.json` 的 `ok` 為 `true`，輸出 69.9 秒的 `acceptance.mp4` 與 61.1 秒的 `promo.mp4`
+
+#### Scenario: 影片部分下載（`tests/media.spec.ts`）
+- **WHEN** 以 `Range: bytes=0-1023`、`bytes=<size-10>-`、`bytes=-500` 請求 `/media/blackjack-promo.mp4`
+- **THEN** 回 206 與對應的 `Content-Range`；`bytes=<size>-` 回 416；不帶 `Range` 回 200 整檔且 `Accept-Ranges: bytes`
 
 ### Requirement: 缺口：牌桌只存在記憶體
 房間與連線 SHALL 目前只存在 Durable Object 記憶體；玩家餘額、戰績與已用票證存在 Durable Object 儲存。
