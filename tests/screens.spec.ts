@@ -52,7 +52,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.getByRole('button', { name: '+ 建立房間' }).click()
     const heading = await page.getByRole('heading', { name: /^房間 / }).textContent()
     const roomId = heading!.replace('房間 ', '').trim()
-    bot = await Player.login('test-bot')
+    // 正式站的帳號名常很長，用長名字驗手機列不會被撐破。
+    bot = await Player.login('test-bot-with-long-name')
     bot.send('JOIN_ROOM', { roomId })
     await bot.wait('ROOM_JOINED')
     await expect(page.getByText('test-bot')).toBeVisible()
@@ -73,7 +74,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(page.getByText('20').first()).toBeVisible()
     await page.getByRole('button', { name: '停牌' }).click()
     await bot.wait('YOUR_TURN')
-    await expect(page.getByText(/等待 test-bot 行動中/)).toBeVisible()
+    await expect(page.getByText(/等待 test-bot-with-long-name 行動中/)).toBeVisible()
     await shoot(page, width, '6-other-turn')
 
     bot.send('STAND')
