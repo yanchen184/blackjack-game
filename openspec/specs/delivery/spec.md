@@ -45,6 +45,13 @@ Worker SHALL 以 `dist/` 為靜態資產，並把 `/health`、`/ws/blackjack`、
 - **WHEN** 執行 `node scripts/prod-accept.mjs card`
 - **THEN** 兩個帳號都以大廳名稱進入 21 點並同桌打完一局，餘額依結算增減，兩人登出後大廳 session 為空，`report.json` 的 `ok` 為 `true`
 
+### Requirement: 驗收與宣傳影片
+`scripts/video/record.mjs` SHALL 用 Playwright 在正式站錄兩個大廳帳號（桌機 1440、手機 390）從大廳登入、點 21 點卡片入座、開房加入、下注、行動到結算，並遮蓋 email 與密碼欄位；帳號從 `ACCOUNTS_FILE` 讀。`scripts/video/compose.mjs` SHALL 把兩段錄影並排成 1920x1080，產出驗收影片與宣傳影片。成品放在 `public/media/`，由同一個 Worker 以 `/media/*.mp4` 提供。
+
+#### Scenario: 正式站錄影（實測）
+- **WHEN** 執行 `node scripts/video/record.mjs artifacts/video/run4` 再執行 `node scripts/video/compose.mjs artifacts/video/run4`
+- **THEN** `events.json` 的 `ok` 為 `true`，輸出 69.9 秒的 `acceptance.mp4` 與 61.1 秒的 `promo.mp4`
+
 ### Requirement: 缺口：牌桌只存在記憶體
 房間與連線 SHALL 目前只存在 Durable Object 記憶體；玩家餘額、戰績與已用票證存在 Durable Object 儲存。
 
@@ -63,6 +70,7 @@ Worker SHALL 以 `dist/` 為靜態資產，並把 `/health`、`/ws/blackjack`、
 | 測試隔離 | `tests/support/` | 53 支 Playwright 測試在此設定下通過 |
 | 正式站驗收（遊戲首頁進入） | `artifacts/prod/direct-pnibv/`（房間 BU2NMH） | 2026-12-08 通過 |
 | 正式站驗收（大廳卡片進入） | `artifacts/prod/card-pu10d/`（房間 T24Q8F） | 2026-12-08 通過 |
+| 驗收與宣傳影片 | `artifacts/video/run4/`（房間 W8NQV7）、`public/media/` | 2026-12-08 錄製 |
 
 讀碼得出、未實測：
 
