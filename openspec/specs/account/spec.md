@@ -2,7 +2,7 @@
 
 ## Purpose
 
-登入、餘額與戰績。玩家資料存在 Durable Object 儲存（`worker/players.js`）。測試以測試模式的 `wrangler dev` 執行，以 `test-` 開頭的 token 替換 Google 登入與 Firebase token 驗證，資料寫入本機的 Durable Object 儲存。程式基準為本 repo 的前端（`src/`）與 Cloudflare Worker 後端（`worker/`）。大廳帳號的自動測試以假大廳簽票，本機真實大廳的流程見 `docs/lobby-sso.md`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
+登入、餘額與戰績。玩家資料存在 Durable Object 儲存（`worker/players.js`）。測試以測試模式的 `wrangler dev` 執行，以 `test-` 開頭的 token 替換 Firebase token 驗證，資料寫入本機的 Durable Object 儲存。程式基準為本 repo 的前端（`src/`）與 Cloudflare Worker 後端（`worker/`）。大廳帳號的自動測試以假大廳簽票，本機真實大廳的流程見 `docs/lobby-sso.md`。本檔描述目前行為；名稱以「缺口」開頭的需求是已知錯誤，不是目標，修正時應改寫。
 
 ## Requirements
 
@@ -34,12 +34,12 @@
 - **WHEN** 登入成功
 - **THEN** 大廳顯示餘額與戰績
 
-### Requirement: 登入失敗提示
-Google 登入失敗時 SHALL 留在登入頁並顯示「Google 登入失敗」，可再按登入。
+### Requirement: 遊戲內只有大廳登入
+登入頁 SHALL 只提供遊戲王大廳帳號登入，不顯示 Google 登入。後端仍接受 Firebase ID token，只供既有帳號的 API 登入。
 
-#### Scenario: 登入失敗（UI-03）
-- **WHEN** Google 登入回傳錯誤
-- **THEN** 顯示「Google 登入失敗」，登入按鈕可再按
+#### Scenario: 登入頁（SSO-UI-05）
+- **WHEN** 大廳已登入時打開登入頁
+- **THEN** 有「以大廳帳號「<名稱>」進入」按鈕，頁面沒有「Google」字樣
 
 ### Requirement: 身分與餘額由後端決定
 WebSocket 登入 SHALL 只採用登入 token；玩家 ID 與餘額由後端查出。
@@ -98,7 +98,7 @@ REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES25
 - **THEN** REST 回 401、WebSocket 回 `LOBBY_TICKET_INVALID`，訊息為「票證已使用過」；新簽的票證仍可登入
 
 ### Requirement: 登入頁的大廳入口
-登入頁 SHALL 依大廳 session 顯示入口：已登入時以大廳帳號名稱進入，未登入時轉到大廳登入頁並帶回目前網址，連不上大廳時停用大廳按鈕但保留 Google 登入。登入失敗時 SHALL 顯示「大廳帳號登入失敗：<原因>」。
+登入頁 SHALL 依大廳 session 顯示入口：已登入時以大廳帳號名稱進入，未登入時轉到大廳登入頁並帶回目前網址，連不上大廳時停用大廳按鈕並提供重試。登入失敗時 SHALL 顯示「大廳帳號登入失敗：<原因>」。
 
 #### Scenario: 已登入大廳（SSO-UI-01）
 - **WHEN** 大廳已登入，按「以大廳帳號「<名稱>」進入」，玩完一局後登出
@@ -114,10 +114,10 @@ REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES25
 
 #### Scenario: 連不上大廳（SSO-UI-04）
 - **WHEN** 大廳 SDK 載入失敗
-- **THEN** 大廳按鈕停用，Google 登入可用
+- **THEN** 大廳按鈕顯示「連不上遊戲王大廳」並停用，「重試」可按
 
 ### Requirement: 登出
-登出 SHALL 清除前端的玩家狀態，關閉目前的 WebSocket 連線並重連成未登入連線，再登出大廳 session（大廳帳號）或 Google，回到登入頁。
+登出 SHALL 清除前端的玩家狀態，關閉目前的 WebSocket 連線並重連成未登入連線，再登出大廳 session，回到登入頁。
 
 #### Scenario: 大廳帳號登出（SSO-UI-01）
 - **WHEN** 大廳帳號在大廳按登出
@@ -128,9 +128,9 @@ REST 與 WebSocket 登入 SHALL 接受遊戲王大廳發給 `blackjack` 的 ES25
 | 條件 | 證據 | 狀態 |
 |---|---|---|
 | ACCT-01～ACCT-08 | `tests/protocol.spec.ts` | 通過 |
-| UI-01、UI-03 | `tests/ui.spec.ts` | 通過 |
+| UI-01 | `tests/ui.spec.ts` | 通過 |
 | SSO-01～SSO-06 | `tests/lobby.spec.ts` | 通過 |
-| SSO-UI-01～SSO-UI-04 | `tests/lobby-ui.spec.ts` | 通過 |
+| SSO-UI-01～SSO-UI-05 | `tests/lobby-ui.spec.ts` | 通過 |
 | 本機真實大廳的完整流程 | `docs/lobby-sso.md` | 通過 |
 
 讀碼得出、未實測：
