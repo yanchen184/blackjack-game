@@ -58,3 +58,18 @@
 ## 4. 正式站
 
 合併、部署後，從 `https://game.yanchen.app` 用兩個既有帳號跑一局：`node scripts/prod-accept.mjs`。帳號檔不進 repo、不印密碼。
+
+## 5. 影片
+
+看片頁：<https://html.yanchen.app/blackjack-videos/>
+
+| 影片 | 長度 | 網址 |
+|---|---|---|
+| 驗收影片（一局完整流程，沒有剪接） | 69.9 秒 | <https://blackjack.yanchen.app/media/blackjack-acceptance.mp4> |
+| 宣傳影片（標題卡、剪接、字幕） | 61.1 秒 | <https://blackjack.yanchen.app/media/blackjack-promo.mp4> |
+
+兩支都是正式站真實畫面：左邊桌機 1440、右邊手機 390，從大廳登入打到結算。帳號欄位已遮蓋。重錄：
+
+1. `ACCOUNTS_FILE=<帳號檔> node scripts/video/record.mjs artifacts/video/<run>`
+2. `FFMPEG=<ffmpeg 路徑> node scripts/video/compose.mjs artifacts/video/<run>`
+3. 把 `acceptance.mp4`、`promo.mp4` 複製成 `public/media/blackjack-*.mp4`，部署。
