@@ -38,7 +38,11 @@ const step = (msg) => { report.steps.push(msg); console.log(`✔ ${msg}`); };
 
 async function shot(p, name) {
   const file = path.join(outDir, `${p.label}-${name}.png`);
-  await p.page.screenshot({ path: file, fullPage: true });
+  const mask = [
+    p.page.locator('input[name=email], input[name=name]'),
+    ...players.flatMap((q) => [p.page.getByText(q.name), p.page.getByText(q.email)]),
+  ];
+  await p.page.screenshot({ path: file, fullPage: true, mask });
   return file;
 }
 
