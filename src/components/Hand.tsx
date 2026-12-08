@@ -12,6 +12,8 @@ interface HandProps {
   size?: CardSize;
   /** 手機上牌與點數橫排（精簡座位列用）；桌機一律直排。 */
   inlineOnMobile?: boolean;
+  /** 桌機用小牌（結算座位） */
+  dense?: boolean;
   className?: string;
 }
 
@@ -28,7 +30,7 @@ function pillTone(value: number): string {
   return 'border-amber-500 text-white';
 }
 
-export default function Hand({ cards, value, isDealer = false, size = 'seat', inlineOnMobile = false, className = '' }: HandProps) {
+export default function Hand({ cards, value, isDealer = false, size = 'seat', inlineOnMobile = false, dense = false, className = '' }: HandProps) {
   const gap = overlap(size, cards.length);
 
   return (
@@ -39,14 +41,14 @@ export default function Hand({ cards, value, isDealer = false, size = 'seat', in
             key={card.hidden ? `hidden-${index}` : `${card.suit}-${card.rank}-${index}`}
             style={{ marginLeft: index > 0 ? gap : 0 }}
           >
-            <Card card={card} size={size} />
+            <Card card={card} size={size} dense={dense} />
           </div>
         ))}
       </div>
 
       {value !== undefined && (
         <div
-          className={`${inlineOnMobile ? 'sm:-mt-3' : '-mt-3'} relative z-[1] min-w-[3.5rem] px-3 py-0.5 rounded-full border-2 bg-[#06241a] text-center text-lg sm:text-xl font-bold tabular-nums ${pillTone(value)}`}
+          className={`${inlineOnMobile ? 'max-sm:min-w-[2.5rem] max-sm:px-2 max-sm:text-sm' : '-mt-3 text-lg'} ${dense ? 'sm:-mt-2 sm:text-lg sm:py-0' : 'sm:-mt-3 sm:text-xl'} relative z-[1] min-w-[3.5rem] px-3 py-0.5 rounded-full border-2 bg-[#06241a] text-center font-bold tabular-nums ${pillTone(value)}`}
         >
           {value > 21 ? '爆牌' : value}
           {cards.length === 2 && value === 21 && !isDealer && (

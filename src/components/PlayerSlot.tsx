@@ -67,17 +67,19 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
     ? 'border-green-500/60'
     : 'border-white/15';
 
+  const dense = !!result;
+
   const flash = isWin(result?.outcome) ? 'win-flash' : isLoss(result?.outcome) ? 'lose-flash' : '';
 
   return (
     <div className={`relative flex flex-col items-center ${me ? 'order-first sm:order-none' : ''}`}>
       <article
-        className={`w-full sm:flex-1 rounded-xl border-2 bg-[#05251a]/90 p-2.5 sm:px-3 sm:pt-2.5 sm:pb-3 flex gap-2 sm:gap-1.5 ${
-          me ? 'flex-col' : 'max-sm:items-center sm:flex-col'
+        className={`w-full sm:flex-1 rounded-xl border-2 bg-[#05251a]/90 p-2.5 sm:px-3 flex gap-2 ${dense ? 'sm:pt-2 sm:pb-2 sm:gap-1' : 'sm:pt-2.5 sm:pb-3 sm:gap-1.5'} ${
+          me ? 'flex-col' : 'max-sm:items-center max-sm:py-1 sm:flex-col'
         } ${frame} ${flash}`}
       >
         <div className={`flex min-w-0 gap-x-2 gap-y-1 ${me ? 'flex-wrap items-center sm:flex-col sm:items-stretch' : 'max-sm:grid max-sm:min-w-0 max-sm:flex-1 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-y-0 max-sm:gap-x-2 sm:flex-col sm:items-stretch'}`}>
-          <p className="text-center font-bold text-white truncate sm:text-xl max-sm:text-left" title={player.name}>
+          <p className={`text-center font-bold text-white truncate max-sm:text-left ${me ? '' : 'max-sm:text-sm'} ${dense ? 'sm:text-lg' : 'sm:text-xl'}`} title={player.name}>
             <span>{player.name}</span>
             {me && <span className="ml-1 text-slate-200">(你)</span>}
           </p>
@@ -87,11 +89,11 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
               <span className={`${me ? '' : 'max-sm:hidden'} px-2 py-0.5 rounded-md bg-green-500 text-slate-900 text-xs sm:text-sm font-bold whitespace-nowrap`}>回合</span>
             )}
             {isCurrentPlayer && <span className="hidden sm:inline text-white/30" aria-hidden="true">|</span>}
-            <span className="text-amber-400 font-bold tabular-nums sm:text-lg">${player.balance.toLocaleString()}</span>
+            <span className={`text-amber-400 font-bold tabular-nums ${me ? '' : 'max-sm:text-sm'} ${dense ? 'sm:text-base' : 'sm:text-lg'}`}>${player.balance.toLocaleString()}</span>
           </div>
 
           {player.bet > 0 && (
-            <p className={`${me ? '' : 'max-sm:col-start-2'} rounded-md sm:bg-white/10 sm:py-1 text-center text-sm sm:text-base text-slate-200 whitespace-nowrap max-sm:text-left tabular-nums`}>
+            <p className={`${me ? '' : 'max-sm:col-start-2'} rounded-md sm:bg-white/10 ${dense ? 'sm:py-0.5' : 'sm:py-1'} text-center ${me ? 'text-sm' : 'text-xs sm:text-sm'} sm:text-base text-slate-200 whitespace-nowrap max-sm:text-left tabular-nums`}>
               下注 ${player.bet}
             </p>
           )}
@@ -103,13 +105,14 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
             value={player.handValue}
             size={me ? 'seat' : 'compact'}
             inlineOnMobile={!me}
+            dense={dense}
             className={me ? '' : 'max-sm:ml-auto'}
           />
         )}
 
         {badge && (
           <p
-            className={`rounded-md px-2 py-1 text-center text-sm sm:text-base font-bold whitespace-nowrap tabular-nums ${badge.tone} ${
+            className={`rounded-md px-2 py-1 ${me ? '' : 'max-sm:py-0.5'} ${dense ? 'sm:py-0.5' : ''} text-center text-sm sm:text-base font-bold whitespace-nowrap tabular-nums ${badge.tone} ${
               me ? (player.status === 'playing' && !result ? 'max-sm:hidden' : '') : 'max-sm:ml-auto max-sm:shrink-0'
             }`}
           >
@@ -120,7 +123,7 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
 
       {player.bet > 0 && (
         <span
-          className="hidden sm:flex absolute top-full mt-1.5 left-1/2 -translate-x-1/2 w-14 h-14 rounded-full items-center justify-center text-sm font-bold text-white border-4 border-dashed border-white/80 shadow-lg shadow-black/50 bg-amber-600 data-[win=true]:bg-green-600"
+          className={`hidden sm:flex absolute top-full left-1/2 -translate-x-1/2 rounded-full items-center justify-center font-bold text-white ${dense ? 'mt-1 w-11 h-11 text-xs border-[3px]' : 'mt-1.5 w-14 h-14 text-sm border-4'} border-dashed border-white/80 shadow-lg shadow-black/50 bg-amber-600 data-[win=true]:bg-green-600`}
           data-win={isWin(result?.outcome)}
           aria-hidden="true"
         >

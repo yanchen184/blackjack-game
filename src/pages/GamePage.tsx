@@ -87,14 +87,19 @@ export default function GamePage({
       case 'waiting': return '等待開局';
       case 'betting': return broke ? '本局觀戰' : '請下注';
       case 'dealing': return '發牌中…';
-      case 'playing': return isMyTurn ? '輪到你了！' : `${currentName ?? ''} 的回合`;
+      case 'playing': return isMyTurn ? '輪到你了！' : (
+        <>
+          <span className="truncate min-w-0">{currentName ?? ''}</span>
+          <span className="shrink-0">&nbsp;的回合</span>
+        </>
+      );
       case 'dealer': return '莊家回合…';
       case 'result': return '本局結束！';
       default: return '';
     }
   })();
 
-  const phaseClass = 'col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 text-amber-400 font-bold text-[2rem] leading-tight sm:text-[2.5rem] sm:leading-tight text-center truncate';
+  const phaseClass = 'col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 text-amber-400 font-bold text-[2rem] leading-tight sm:text-[2.5rem] sm:leading-tight flex justify-center min-w-0 whitespace-nowrap overflow-hidden';
 
   const rebuyPanel = (
     <div role="status" className="flex flex-col sm:flex-row items-center justify-center gap-3 text-center">
@@ -150,16 +155,17 @@ export default function GamePage({
       )}
 
       <main className={`flex-1 px-3 sm:px-6 pt-3 pb-4 max-w-[90rem] mx-auto w-full flex flex-col gap-4 ${isResult ? 'sm:pt-2 sm:pb-2 sm:gap-2' : 'sm:pt-4 sm:gap-5'}`}>
-        <div className={`sm:felt sm:rounded-[50%/34%] sm:px-12 lg:px-16 sm:pt-1 ${isResult ? 'sm:pb-10' : 'sm:pb-[4.5rem]'} flex flex-col gap-4 sm:gap-3`}>
+        <div className={`sm:felt sm:rounded-[50%/34%] sm:px-12 sm:pt-1 ${isResult ? 'lg:px-40 sm:pb-24 sm:gap-2' : 'lg:px-16 sm:pb-[4.5rem] sm:gap-3'} flex flex-col gap-4`}>
           <section aria-label="莊家" className="max-sm:felt max-sm:rounded-2xl max-sm:px-4 max-sm:py-4 flex flex-col items-center gap-2 sm:gap-3">
             <TableArc />
-            <p className="px-4 sm:px-9 py-0.5 sm:py-1 rounded-full border sm:border-2 border-amber-500/60 sm:border-amber-400/80 bg-black/25 text-amber-200 text-sm sm:text-2xl font-bold">莊家</p>
+            <p className={`px-4 sm:px-9 py-0.5 ${isResult ? 'sm:py-0.5' : 'sm:py-1'} rounded-full border sm:border-2 border-amber-500/60 sm:border-amber-400/80 bg-black/25 text-amber-200 text-sm ${isResult ? 'sm:text-lg' : 'sm:text-2xl'} font-bold`}>莊家</p>
             {room.dealer?.hand?.length > 0 ? (
               <Hand
                 cards={room.dealer.hand}
                 value={room.dealer.hidden ? undefined : room.dealer.handValue}
                 isDealer
                 size={isResult ? 'seat' : 'dealer'}
+                dense={isResult}
               />
             ) : (
               <div className="h-[6.25rem] sm:h-40 flex items-center justify-center text-slate-300/70">等待發牌…</div>
