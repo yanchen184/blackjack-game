@@ -9,32 +9,58 @@ export type CardSize = 'compact' | 'seat' | 'dealer';
 interface CardProps {
   card: CardType;
   size?: CardSize;
+  /** 桌機改用小牌（結算時座位牌） */
+  dense?: boolean;
   className?: string;
 }
 
-const BOX: Record<CardSize, string> = {
-  compact: 'w-9 h-[3.25rem] sm:w-[4.25rem] sm:h-24 rounded-md sm:rounded-lg',
-  seat: 'w-[4.5rem] h-[6.25rem] sm:w-[4.25rem] sm:h-24 rounded-lg',
-  dealer: 'w-[4.5rem] h-[6.25rem] sm:w-28 sm:h-40 rounded-lg sm:rounded-xl'
+const MOBILE_BOX: Record<CardSize, string> = {
+  compact: 'w-7 h-9 rounded',
+  seat: 'w-[4.5rem] h-[6.25rem] rounded-lg',
+  dealer: 'w-[4.5rem] h-[6.25rem] rounded-lg'
 };
 
-const CORNER: Record<CardSize, string> = {
-  compact: 'text-[0.7rem] sm:text-xl',
+const DESKTOP_BOX: Record<CardSize, string> = {
+  compact: 'sm:w-[4.25rem] sm:h-24 sm:rounded-lg',
+  seat: 'sm:w-[4.25rem] sm:h-24',
+  dealer: 'sm:w-28 sm:h-40 sm:rounded-xl'
+};
+
+const MOBILE_CORNER: Record<CardSize, string> = {
+  compact: 'text-[0.6rem]',
   seat: 'text-xl',
-  dealer: 'text-xl sm:text-3xl'
+  dealer: 'text-xl'
 };
 
-const PIP: Record<CardSize, string> = {
-  compact: 'text-base sm:text-4xl',
+const DESKTOP_CORNER: Record<CardSize, string> = {
+  compact: 'sm:text-xl',
+  seat: 'sm:text-xl',
+  dealer: 'sm:text-3xl'
+};
+
+const MOBILE_PIP: Record<CardSize, string> = {
+  compact: 'text-sm',
   seat: 'text-4xl',
-  dealer: 'text-4xl sm:text-6xl'
+  dealer: 'text-4xl'
 };
 
-export default function Card({ card, size = 'seat', className = '' }: CardProps) {
+const DESKTOP_PIP: Record<CardSize, string> = {
+  compact: 'sm:text-4xl',
+  seat: 'sm:text-4xl',
+  dealer: 'sm:text-6xl'
+};
+
+const DENSE = { box: 'sm:w-[3.25rem] sm:h-[4.5rem] sm:rounded-md', corner: 'sm:text-base', pip: 'sm:text-2xl' };
+
+export default function Card({ card, size = 'seat', dense = false, className = '' }: CardProps) {
+  const box = `${MOBILE_BOX[size]} ${dense ? DENSE.box : DESKTOP_BOX[size]}`;
+  const corner = `${MOBILE_CORNER[size]} ${dense ? DENSE.corner : DESKTOP_CORNER[size]}`;
+  const pip = `${MOBILE_PIP[size]} ${dense ? DENSE.pip : DESKTOP_PIP[size]}`;
+
   if (card.hidden) {
     return (
       <div
-        className={`${BOX[size]} card-back border-2 border-slate-100 shadow-lg shadow-black/40 ${className}`}
+        className={`${box} card-back border-2 border-slate-100 shadow-lg shadow-black/40 ${className}`}
         aria-label="蓋著的牌"
         role="img"
       />
@@ -42,16 +68,17 @@ export default function Card({ card, size = 'seat', className = '' }: CardProps)
   }
 
   const tone = card.suit === 'hearts' || card.suit === 'diamonds' ? 'text-red-600' : 'text-slate-900';
+  const bottomCorner = size === 'compact' ? 'max-sm:hidden' : '';
 
   return (
     <div
-      className={`${BOX[size]} relative bg-white border border-slate-300 shadow-lg shadow-black/40 font-bold leading-none ${tone} ${className}`}
+      className={`${box} relative bg-white border border-slate-300 shadow-lg shadow-black/40 font-bold leading-none ${tone} ${className}`}
       aria-label={`${card.symbol}${card.rank}`}
       role="img"
     >
-      <span className={`absolute left-1 top-1 sm:left-1.5 sm:top-1.5 ${CORNER[size]}`} aria-hidden="true">{card.rank}</span>
-      <span className={`absolute inset-0 flex items-center justify-center ${PIP[size]}`} aria-hidden="true">{card.symbol}</span>
-      <span className={`absolute right-1 bottom-1 sm:right-1.5 sm:bottom-1.5 rotate-180 ${CORNER[size]}`} aria-hidden="true">{card.rank}</span>
+      <span className={`absolute left-1 top-1 sm:left-1.5 sm:top-1.5 ${corner}`} aria-hidden="true">{card.rank}</span>
+      <span className={`absolute inset-0 flex items-center justify-center ${pip}`} aria-hidden="true">{card.symbol}</span>
+      <span className={`absolute right-1 bottom-1 sm:right-1.5 sm:bottom-1.5 rotate-180 ${corner} ${bottomCorner}`} aria-hidden="true">{card.rank}</span>
     </div>
   );
 }

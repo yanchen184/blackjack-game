@@ -75,6 +75,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.getByRole('button', { name: '停牌' }).click()
     await bot.wait('YOUR_TURN')
     await expect(page.getByText(/等待 test-bot-with-long-name 行動中/)).toBeVisible()
+    // 長名字只截名字，「的回合」要完整留在畫面內。
+    await expect(page.getByText('的回合', { exact: true })).toBeInViewport({ ratio: 1 })
     await shoot(page, width, '6-other-turn')
 
     bot.send('STAND')
