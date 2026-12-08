@@ -1,6 +1,5 @@
 /**
- * Player Slot Component
- * Version: 1.0.0
+ * 座位卡：桌機為直式卡片；手機上自己的座位放大，其他玩家精簡成一列。
  */
 
 import type { Player, GameResult } from '../types';
@@ -12,117 +11,122 @@ interface PlayerSlotProps {
   result?: GameResult;
 }
 
+const STATUS: Record<string, { text: string; tone: string }> = {
+  waiting: { text: '等待中', tone: 'bg-white/10 text-slate-300' },
+  ready: { text: '已下注', tone: 'bg-green-500/15 text-green-300' },
+  betting: { text: '下注中…', tone: 'bg-amber-500/15 text-amber-300' },
+  playing: { text: '遊戲中', tone: 'bg-green-500/15 text-green-300' },
+  stand: { text: '停牌', tone: 'bg-white/10 text-slate-200' },
+  bust: { text: '爆牌！', tone: 'bg-red-500/20 text-red-300' },
+  blackjack: { text: '21點！', tone: 'bg-amber-500/20 text-amber-300' },
+  doubled: { text: '加倍', tone: 'bg-purple-500/20 text-purple-300' }
+};
+
+const RESULT_LABEL: Record<string, string> = {
+  win: '勝',
+  lose: '敗',
+  push: '平手',
+  blackjack: '21點',
+  bust: '爆牌'
+};
+
+function isWin(outcome?: string): boolean {
+  return outcome === 'win' || outcome === 'blackjack';
+}
+
+function isLoss(outcome?: string): boolean {
+  return outcome === 'lose' || outcome === 'bust';
+}
+
+function money(amount: number): string {
+  return `$${Math.abs(amount).toLocaleString()}`;
+}
+
+function resultBadge(result: GameResult) {
+  const tone = isWin(result.outcome)
+    ? 'bg-green-600/30 text-green-300'
+    : isLoss(result.outcome)
+    ? 'bg-red-600/30 text-red-300'
+    : 'bg-white/10 text-slate-200';
+  const payout = result.payout === 0 ? '' : ` ${result.payout > 0 ? '+' : '−'}${money(result.payout)}`;
+  return { text: `${RESULT_LABEL[result.outcome] ?? result.outcome}${payout}`, tone };
+}
+
 export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSlotProps) {
-  const getStatusBadge = () => {
-    switch (player.status) {
-      case 'waiting':
-        return <span className="text-slate-400">等待中</span>;
-      case 'betting':
-        return player.isReady
-          ? <span className="text-green-400">已下注</span>
-          : <span className="text-amber-400">下注中…</span>;
-      case 'playing':
-        return <span className="text-blue-400">遊戲中</span>;
-      case 'stand':
-        return <span className="text-green-400">停牌</span>;
-      case 'bust':
-        return <span className="text-red-400">爆牌！</span>;
-      case 'blackjack':
-        return <span className="text-amber-400 font-bold">21點！</span>;
-      case 'doubled':
-        return <span className="text-purple-400">加倍</span>;
-      default:
-        return null;
-    }
-  };
+  const me = !!player.isMe;
+  const status = player.status === 'betting' && player.isReady ? STATUS.ready : STATUS[player.status];
+  const badge = result ? resultBadge(result) : status;
 
-  const getResultBadge = () => {
-    if (!result) return null;
+  const frame = isCurrentPlayer
+    ? 'border-green-400 current-player-glow'
+    : isWin(result?.outcome) && me
+    ? 'border-green-500'
+    : isLoss(result?.outcome)
+    ? 'border-red-500/80'
+    : me
+    ? 'border-green-500/60'
+    : 'border-white/15';
 
-    const colors: Record<string, string> = {
-      win: 'bg-green-500/20 text-green-400 border-green-500/50',
-      lose: 'bg-red-500/20 text-red-400 border-red-500/50',
-      push: 'bg-slate-500/20 text-slate-400 border-slate-500/50',
-      blackjack: 'bg-amber-500/20 text-amber-400 border-amber-500/50',
-      bust: 'bg-red-500/20 text-red-400 border-red-500/50'
-    };
-
-    const labels: Record<string, string> = {
-      win: '贏了',
-      lose: '輸了',
-      push: '平手',
-      blackjack: '21點！',
-      bust: '爆牌'
-    };
-
-    return (
-      <div className={`px-3 py-1 rounded border ${colors[result.outcome]} font-bold text-sm`}>
-        {labels[result.outcome]}
-        {result.payout !== 0 && (
-          <span className="ml-2">
-            {result.payout > 0 ? '+' : ''}{result.payout}
-          </span>
-        )}
-      </div>
-    );
-  };
+  const flash = isWin(result?.outcome) ? 'win-flash' : isLoss(result?.outcome) ? 'lose-flash' : '';
 
   return (
-    <div
-      className={`bg-slate-800/60 rounded-xl p-4 border transition-all ${
-        isCurrentPlayer
-          ? 'border-green-500 current-player-glow'
-          : player.isMe
-          ? 'border-amber-500/50'
-          : 'border-slate-700'
-      } ${result?.outcome === 'win' || result?.outcome === 'blackjack' ? 'win-flash' : ''} ${
-        result?.outcome === 'lose' || result?.outcome === 'bust' ? 'lose-flash' : ''
-      }`}
-    >
-      {/* Header */}
-      <div className="flex justify-between items-center gap-2 mb-3">
-        <div className="flex items-center gap-1 min-w-0">
-          <span
-            className={`font-bold truncate ${player.isMe ? 'text-amber-400' : 'text-white'}`}
-            title={player.name}
-          >
-            {player.name}
-          </span>
-          {player.isMe && <span className="text-xs text-amber-400 shrink-0">(你)</span>}
-          {isCurrentPlayer && (
-            <span className="text-xs px-2 py-0.5 ml-1 bg-green-500/20 text-green-400 rounded shrink-0 whitespace-nowrap">
-              回合
-            </span>
+    <div className={`relative flex flex-col items-center ${me ? 'order-first sm:order-none' : ''}`}>
+      <article
+        className={`w-full sm:flex-1 rounded-xl border-2 bg-[#05251a]/90 p-2.5 sm:px-3 sm:pt-2.5 sm:pb-3 flex gap-2 sm:gap-1.5 ${
+          me ? 'flex-col' : 'max-sm:items-center sm:flex-col'
+        } ${frame} ${flash}`}
+      >
+        <div className={`flex min-w-0 gap-x-2 gap-y-1 ${me ? 'flex-wrap items-center sm:flex-col sm:items-stretch' : 'max-sm:grid max-sm:shrink-0 max-sm:grid-cols-[auto_auto] max-sm:items-baseline max-sm:gap-y-0 max-sm:gap-x-2 sm:flex-col sm:items-stretch'}`}>
+          <p className="text-center font-bold text-white truncate sm:text-xl max-sm:text-left max-sm:min-w-16" title={player.name}>
+            <span>{player.name}</span>
+            {me && <span className="ml-1 text-slate-200">(你)</span>}
+          </p>
+
+          <div className="flex items-center justify-center gap-2 max-sm:justify-start">
+            {isCurrentPlayer && (
+              <span className={`${me ? '' : 'max-sm:hidden'} px-2 py-0.5 rounded-md bg-green-500 text-slate-900 text-xs sm:text-sm font-bold whitespace-nowrap`}>回合</span>
+            )}
+            {isCurrentPlayer && <span className="hidden sm:inline text-white/30" aria-hidden="true">|</span>}
+            <span className="text-amber-400 font-bold tabular-nums sm:text-lg">${player.balance.toLocaleString()}</span>
+          </div>
+
+          {player.bet > 0 && (
+            <p className={`${me ? '' : 'max-sm:col-start-2'} rounded-md sm:bg-white/10 sm:py-1 text-center text-sm sm:text-base text-slate-200 whitespace-nowrap max-sm:text-left tabular-nums`}>
+              下注 ${player.bet}
+            </p>
           )}
         </div>
-        <span className="text-amber-400 font-bold text-sm shrink-0">
-          ${player.balance.toLocaleString()}
-        </span>
-      </div>
 
-      {/* Bet */}
-      {player.bet > 0 && (
-        <div className="mb-3 text-center">
-          <span className="text-slate-400 text-xs">下注: </span>
-          <span className="text-amber-400 font-bold">${player.bet}</span>
-        </div>
-      )}
-
-      {/* Hand */}
-      {player.hand?.length > 0 && (
-        <div className="mb-3">
+        {player.hand?.length > 0 && (
           <Hand
             cards={player.hand}
             value={player.handValue}
-            size="sm"
+            size={me ? 'seat' : 'compact'}
+            inlineOnMobile={!me}
+            className={me ? '' : 'max-sm:ml-auto'}
           />
-        </div>
-      )}
+        )}
 
-      {/* Status / Result */}
-      <div className="text-center text-sm">
-        {result ? getResultBadge() : getStatusBadge()}
-      </div>
+        {badge && (
+          <p
+            className={`rounded-md px-2 py-1 text-center text-sm sm:text-base font-bold whitespace-nowrap tabular-nums ${badge.tone} ${
+              me ? (player.status === 'playing' && !result ? 'max-sm:hidden' : '') : 'max-sm:ml-auto max-sm:shrink-0'
+            }`}
+          >
+            {badge.text}
+          </p>
+        )}
+      </article>
+
+      {player.bet > 0 && (
+        <span
+          className="hidden sm:flex absolute top-full mt-1.5 left-1/2 -translate-x-1/2 w-14 h-14 rounded-full items-center justify-center text-sm font-bold text-white border-4 border-dashed border-white/80 shadow-lg shadow-black/50 bg-amber-600 data-[win=true]:bg-green-600"
+          data-win={isWin(result?.outcome)}
+          aria-hidden="true"
+        >
+          ${player.bet}
+        </span>
+      )}
     </div>
   );
 }

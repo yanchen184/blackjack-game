@@ -2,7 +2,7 @@
  * 牌桌：莊家、座位、下注與行動、結算。
  */
 
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { PlayerData, RoomState, GameResult } from '../types';
 import Hand from '../components/Hand';
 import PlayerSlot from '../components/PlayerSlot';
@@ -23,7 +23,9 @@ interface GamePageProps {
 }
 
 const PRESS = 'active:scale-[0.98] transition-[transform,background-color,opacity] duration-100 disabled:active:scale-100 motion-reduce:transition-none';
-const BIG_BUTTON = `min-h-12 px-8 font-bold text-lg sm:text-xl rounded-xl shadow-lg disabled:opacity-50 ${PRESS}`;
+const BIG_BUTTON = `min-h-12 px-8 font-bold text-lg sm:text-2xl rounded-xl shadow-lg disabled:opacity-50 ${PRESS}`;
+const ACTION_BUTTON = `h-12 sm:h-[4.875rem] sm:w-[13.75rem] font-bold text-[1.375rem] sm:text-3xl rounded-xl shadow-lg disabled:opacity-50 ${PRESS}`;
+const GOLD = 'bg-amber-500 hover:bg-amber-400 text-slate-900 shadow-amber-500/25';
 
 const OUTCOME_TEXT: Record<string, string> = {
   win: '贏了',
@@ -34,13 +36,26 @@ const OUTCOME_TEXT: Record<string, string> = {
 };
 
 function outcomeTone(outcome: string): string {
-  if (outcome === 'win' || outcome === 'blackjack') return 'bg-green-500/20 text-green-300';
-  if (outcome === 'lose' || outcome === 'bust') return 'bg-red-500/20 text-red-300';
-  return 'bg-slate-500/20 text-slate-300';
+  if (outcome === 'win' || outcome === 'blackjack') return 'bg-green-500/15 text-green-300 ring-green-500/40';
+  if (outcome === 'lose' || outcome === 'bust') return 'bg-red-500/15 text-red-300 ring-red-500/40';
+  return 'bg-white/10 text-slate-200 ring-white/20';
 }
 
 function Notice({ children }: { children: ReactNode }) {
-  return <p className="text-center text-slate-400">{children}</p>;
+  return <p className="text-center text-slate-300 sm:text-lg">{children}</p>;
+}
+
+/** 桌面上方的弧形規則字。 */
+function TableArc() {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 760 80" aria-hidden="true" className="block w-full max-w-[20rem] sm:max-w-none sm:w-[44rem] h-auto mx-auto -mt-2 -mb-1 sm:mt-0 sm:-mb-6">
+      <path id={id} d="M 20 74 Q 380 -6 740 74" fill="none" />
+      <text className="fill-amber-300/80 font-serif text-[28px] font-bold tracking-[0.06em]">
+        <textPath href={`#${id}`} startOffset="50%" textAnchor="middle">BLACKJACK PAYS 3 TO 2 · 莊家 17 點停牌</textPath>
+      </text>
+    </svg>
+  );
 }
 
 export default function GamePage({
@@ -63,6 +78,9 @@ export default function GamePage({
   const canDouble = !!me && me.hand.length === 2 && me.bet * 2 <= me.balance;
   const broke = balance < room.settings.minBet;
   const currentName = room.players[room.currentPlayerIndex]?.name;
+  const isResult = room.phase === 'result';
+  const myActions = room.phase === 'playing' && isMyTurn && me?.status === 'playing';
+  const emptySeats = Math.max(0, room.settings.maxPlayers - room.players.length);
 
   const phaseText = (() => {
     switch (room.phase) {
@@ -71,10 +89,12 @@ export default function GamePage({
       case 'dealing': return '發牌中…';
       case 'playing': return isMyTurn ? '輪到你了！' : `${currentName ?? ''} 的回合`;
       case 'dealer': return '莊家回合…';
-      case 'result': return '本局結束';
+      case 'result': return '本局結束！';
       default: return '';
     }
   })();
+
+  const phaseClass = 'col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 text-amber-400 font-bold text-[2rem] leading-tight sm:text-[2.5rem] sm:leading-tight text-center truncate';
 
   const rebuyPanel = (
     <div role="status" className="flex flex-col sm:flex-row items-center justify-center gap-3 text-center">
@@ -91,32 +111,35 @@ export default function GamePage({
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="sticky top-0 z-10 bg-slate-900/80 backdrop-blur-md border-b border-slate-700/70 px-4 py-2">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1 sm:gap-3 min-w-0">
+      <header className="sticky top-0 z-10 bg-ink/90 backdrop-blur-md border-b border-emerald-900/70 px-3 sm:px-5 py-2 sm:py-3">
+        <div className="max-w-[90rem] mx-auto grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-x-2 sm:gap-x-4 gap-y-1">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0 sm:col-start-1 sm:row-start-1">
             <button
               onClick={onLeaveRoom}
-              className={`min-h-11 px-2 -ml-2 text-slate-300 hover:text-white hover:bg-slate-700/60 rounded-lg shrink-0 ${PRESS}`}
+              className={`min-h-11 sm:min-h-[3.25rem] px-3 sm:px-7 sm:text-[1.375rem] text-slate-100 border border-[#4f7f66] hover:bg-emerald-900/40 rounded-lg sm:rounded-xl shrink-0 ${PRESS}`}
             >
               &larr; 離開
             </button>
-            <div className="min-w-0">
-              <h1 className="text-white font-bold leading-tight whitespace-nowrap">房間 <span className="font-mono">{room.id}</span></h1>
-              <p className="text-slate-400 text-xs sm:text-sm truncate">
-                第 {room.roundNumber} 局
-                <span className="sm:hidden text-amber-400 font-bold" aria-live="polite"> · {phaseText}</span>
-              </p>
+            <h1 className="text-white font-bold sm:text-2xl whitespace-nowrap sm:pl-5 sm:border-l sm:border-emerald-800/80">
+              <span className="sr-only sm:not-sr-only">房間 </span><span className="font-mono sm:font-sans sm:tracking-wide">{room.id}</span>
+            </h1>
+            <p className="text-slate-400 sm:text-white text-sm sm:text-2xl whitespace-nowrap sm:pl-5 sm:border-l sm:border-emerald-800/80">
+              <span className="sm:hidden" aria-hidden="true">· </span>第 {room.roundNumber} 局
+            </p>
+          </div>
+
+          <div className="flex justify-end sm:col-start-3 sm:row-start-1">
+            <div className="flex items-center gap-2 sm:gap-11 min-h-11 sm:min-h-[3.25rem] px-3 sm:px-6 rounded-full sm:rounded-xl border border-[#4f7f66] bg-black/20">
+              <span className="hidden sm:inline text-white font-semibold sm:text-2xl max-w-[12rem] truncate">{player.name}</span>
+              <span className="text-amber-400 font-bold tabular-nums sm:text-2xl">${balance.toLocaleString()}</span>
             </div>
           </div>
 
-          <p className="hidden sm:block text-amber-400 font-bold text-lg text-center truncate" aria-live="polite">
-            {phaseText}
-          </p>
-
-          <div className="bg-slate-800/80 px-3 py-1.5 rounded-lg text-right shrink-0">
-            <p className="text-white text-sm font-medium max-w-[7rem] sm:max-w-[10rem] truncate">{player.name}</p>
-            <p className="text-amber-400 text-sm font-bold tabular-nums">${balance.toLocaleString()}</p>
-          </div>
+          {isResult ? (
+            <h2 className={phaseClass} aria-live="polite">{phaseText}</h2>
+          ) : (
+            <p className={phaseClass} aria-live="polite">{phaseText}</p>
+          )}
         </div>
       </header>
 
@@ -126,76 +149,106 @@ export default function GamePage({
         </div>
       )}
 
-      <main className="flex-1 p-3 sm:p-4 max-w-6xl mx-auto w-full">
-        <section aria-label="莊家" className="bg-gradient-to-b from-green-900/40 to-green-800/30 rounded-xl p-4 sm:p-6 mb-4 sm:mb-6 border border-green-700/30">
-          <p className="text-slate-300 text-sm mb-2 text-center">莊家</p>
-          {room.dealer?.hand?.length > 0 ? (
-            <Hand
-              cards={room.dealer.hand}
-              value={room.dealer.hidden ? undefined : room.dealer.handValue}
-              isDealer
-              size="lg"
-            />
-          ) : (
-            <div className="h-28 flex items-center justify-center text-slate-500">等待發牌…</div>
-          )}
-        </section>
+      <main className={`flex-1 px-3 sm:px-6 pt-3 pb-4 max-w-[90rem] mx-auto w-full flex flex-col gap-4 ${isResult ? 'sm:pt-2 sm:pb-2 sm:gap-2' : 'sm:pt-4 sm:gap-5'}`}>
+        <div className={`sm:felt sm:rounded-[50%/34%] sm:px-12 lg:px-16 sm:pt-1 ${isResult ? 'sm:pb-10' : 'sm:pb-[4.5rem]'} flex flex-col gap-4 sm:gap-3`}>
+          <section aria-label="莊家" className="max-sm:felt max-sm:rounded-2xl max-sm:px-4 max-sm:py-4 flex flex-col items-center gap-2 sm:gap-3">
+            <TableArc />
+            <p className="px-4 sm:px-9 py-0.5 sm:py-1 rounded-full border sm:border-2 border-amber-500/60 sm:border-amber-400/80 bg-black/25 text-amber-200 text-sm sm:text-2xl font-bold">莊家</p>
+            {room.dealer?.hand?.length > 0 ? (
+              <Hand
+                cards={room.dealer.hand}
+                value={room.dealer.hidden ? undefined : room.dealer.handValue}
+                isDealer
+                size={isResult ? 'seat' : 'dealer'}
+              />
+            ) : (
+              <div className="h-[6.25rem] sm:h-40 flex items-center justify-center text-slate-300/70">等待發牌…</div>
+            )}
+          </section>
 
-        <section aria-label="行動" className="bg-slate-800/50 rounded-xl p-4 sm:p-6 mb-4 sm:mb-6 border border-slate-700">
-          {room.phase === 'waiting' && isHost && (
-            <div className="flex flex-col items-center gap-4">
-              {broke && rebuyPanel}
-              <button
-                onClick={onStartBetting}
-                disabled={!connected}
-                className={`${BIG_BUTTON} bg-green-600 hover:bg-green-500 text-white shadow-green-500/25`}
+          <section aria-label="座位" className={`flex flex-col sm:grid sm:grid-cols-5 gap-3 sm:gap-4 ${isResult ? '' : 'sm:mt-2'}`}>
+            {room.players.map(p => (
+              <PlayerSlot
+                key={p.id}
+                player={{ ...p, isMe: p.id === player.id }}
+                isCurrentPlayer={room.currentPlayerId === p.id}
+                result={results?.find(r => r.playerId === p.id)}
+              />
+            ))}
+
+            {Array.from({ length: emptySeats }).map((_, i) => (
+              <div
+                key={`empty-${i}`}
+                className="hidden sm:flex rounded-xl border-2 border-dashed border-white/20 items-center justify-center min-h-[12rem]"
               >
-                開始遊戲
-              </button>
-            </div>
-          )}
+                <span className="text-slate-300/60 text-lg">空位</span>
+              </div>
+            ))}
+            {emptySeats > 0 && (
+              <p className="sm:hidden rounded-xl border border-dashed border-white/20 py-2 text-center text-slate-400 text-sm">
+                空位 ×{emptySeats}
+              </p>
+            )}
+          </section>
+        </div>
 
-          {room.phase === 'waiting' && !isHost && (
+        <section
+          aria-label="行動"
+          className={myActions ? 'max-sm:mt-auto max-sm:sticky max-sm:bottom-0 max-sm:-mx-3 max-sm:px-3 max-sm:py-3 max-sm:bg-ink/95 max-sm:border-t max-sm:border-emerald-900/70' : ''}
+        >
+          {room.phase === 'waiting' && (
             <div className="flex flex-col items-center gap-4">
               {broke && rebuyPanel}
-              <Notice>等待房主開始遊戲…</Notice>
+              {isHost ? (
+                <button
+                  onClick={onStartBetting}
+                  disabled={!connected}
+                  className={`${BIG_BUTTON} sm:min-h-[3.75rem] sm:w-[25.5rem] ${GOLD}`}
+                >
+                  開始遊戲
+                </button>
+              ) : (
+                <Notice>等待房主開始遊戲…</Notice>
+              )}
             </div>
           )}
 
           {room.phase === 'betting' && me && broke && rebuyPanel}
 
           {room.phase === 'betting' && me && !broke && !me.isReady && (
-            <BetSelector
-              minBet={room.settings.minBet}
-              maxBet={room.settings.maxBet}
-              balance={me.balance}
-              onPlaceBet={onPlaceBet}
-              disabled={!connected}
-            />
+            <div className="max-w-xl mx-auto">
+              <BetSelector
+                minBet={room.settings.minBet}
+                maxBet={room.settings.maxBet}
+                balance={me.balance}
+                onPlaceBet={onPlaceBet}
+                disabled={!connected}
+              />
+            </div>
           )}
 
           {room.phase === 'betting' && me?.isReady && (
             <div className="text-center">
               <p className="text-green-400 font-bold text-xl mb-2 tabular-nums">已下注: ${me.bet}</p>
-              <p className="text-slate-400">等待其他玩家…</p>
+              <p className="text-slate-300">等待其他玩家…</p>
             </div>
           )}
 
           {room.phase === 'dealing' && <Notice>發牌中…</Notice>}
 
-          {room.phase === 'playing' && isMyTurn && me?.status === 'playing' && (
-            <div className="grid grid-cols-2 sm:flex sm:justify-center gap-3">
+          {myActions && (
+            <div className={`grid ${canDouble ? 'grid-cols-3' : 'grid-cols-2'} sm:flex sm:justify-center gap-2 sm:gap-6`}>
               <button
                 onClick={onHit}
                 disabled={!connected}
-                className={`${BIG_BUTTON} bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/25`}
+                className={`${ACTION_BUTTON} bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/25`}
               >
                 要牌
               </button>
               <button
                 onClick={onStand}
                 disabled={!connected}
-                className={`${BIG_BUTTON} bg-amber-500 hover:bg-amber-400 text-slate-900 shadow-amber-500/25`}
+                className={`${ACTION_BUTTON} ${GOLD}`}
               >
                 停牌
               </button>
@@ -203,7 +256,7 @@ export default function GamePage({
                 <button
                   onClick={onDouble}
                   disabled={!connected}
-                  className={`${BIG_BUTTON} col-span-2 bg-purple-600 hover:bg-purple-500 text-white shadow-purple-500/25`}
+                  className={`${ACTION_BUTTON} bg-purple-600 hover:bg-purple-500 text-white shadow-purple-500/25`}
                 >
                   加倍
                 </button>
@@ -217,19 +270,24 @@ export default function GamePage({
 
           {room.phase === 'dealer' && <Notice>莊家翻牌中…</Notice>}
 
-          {room.phase === 'result' && (
-            <div className="flex flex-col items-center gap-4 text-center">
-              <h2 className="text-2xl font-bold text-white">本局結束！</h2>
-
+          {isResult && (
+            <div className="flex flex-col items-center gap-4 sm:gap-1.5 text-center">
               {results && results.length > 0 && (
-                <ul className="flex flex-wrap justify-center gap-2">
-                  {results.map(result => (
-                    <li key={result.playerId} className={`px-4 py-2 rounded-lg tabular-nums ${outcomeTone(result.outcome)}`}>
-                      {result.playerName}: {OUTCOME_TEXT[result.outcome] ?? result.outcome}
-                      {result.payout !== 0 && ` (${result.payout > 0 ? '+' : '-'}$${Math.abs(result.payout)})`}
-                    </li>
-                  ))}
-                </ul>
+                <div className="w-full max-w-3xl sm:max-w-[47.5rem] rounded-2xl border border-emerald-900/70 sm:border-[#4f7f66] bg-[#0e231c] sm:bg-black/20 px-4 py-4 sm:px-6 sm:py-2">
+                  <h3 className="flex items-center gap-3 text-amber-200 font-bold sm:text-[1.625rem] sm:leading-8 mb-3 sm:mb-0.5">
+                    <span aria-hidden="true" className="flex-1 h-px bg-amber-500/40" />
+                    本局結果
+                    <span aria-hidden="true" className="flex-1 h-px bg-amber-500/40" />
+                  </h3>
+                  <ul className="flex flex-wrap sm:flex-col justify-center gap-2 sm:gap-0">
+                    {results.map(result => (
+                      <li key={result.playerId} className={`px-4 py-2 sm:py-0 rounded-lg ring-1 sm:ring-0 sm:bg-transparent tabular-nums sm:text-2xl sm:leading-8 sm:font-bold ${outcomeTone(result.outcome)}`}>
+                        {result.playerName}: {OUTCOME_TEXT[result.outcome] ?? result.outcome}
+                        {result.payout !== 0 && ` (${result.payout > 0 ? '+' : '-'}$${Math.abs(result.payout)})`}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
 
               {broke && rebuyPanel}
@@ -238,44 +296,22 @@ export default function GamePage({
                 <button
                   onClick={onStartBetting}
                   disabled={!connected}
-                  className={`${BIG_BUTTON} bg-green-600 hover:bg-green-500 text-white shadow-green-500/25`}
+                  className={`${BIG_BUTTON} w-full sm:w-[25.5rem] sm:min-h-[3.75rem] sm:text-3xl ${GOLD}`}
                 >
                   下一局
                 </button>
               )}
 
-              {!isHost && <p className="text-slate-400">等待房主開始下一局…</p>}
+              {!isHost && <p className="text-slate-300">等待房主開始下一局…</p>}
             </div>
           )}
         </section>
-
-        <section aria-label="座位" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
-          {room.players.map(p => (
-            <PlayerSlot
-              key={p.id}
-              player={{ ...p, isMe: p.id === player.id }}
-              isCurrentPlayer={room.currentPlayerId === p.id}
-              result={results?.find(r => r.playerId === p.id)}
-            />
-          ))}
-
-          {Array.from({ length: Math.max(0, room.settings.maxPlayers - room.players.length) }).map((_, i) => (
-            <div
-              key={`empty-${i}`}
-              className="hidden sm:flex bg-slate-800/30 rounded-xl p-4 border border-dashed border-slate-700 items-center justify-center min-h-[160px]"
-            >
-              <span className="text-slate-600">空位</span>
-            </div>
-          ))}
-        </section>
       </main>
 
-      <footer className="bg-slate-900/80 border-t border-slate-700 px-4 py-2">
-        <div className="max-w-6xl mx-auto flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-slate-500">
-          <span>下注: ${room.settings.minBet} - ${room.settings.maxBet}</span>
-          <span>玩家: {room.players.length}/{room.settings.maxPlayers}</span>
-          <span>牌組: {room.settings.numDecks}</span>
-        </div>
+      <footer className="border-t border-emerald-900/70 px-4 py-3 sm:py-2">
+        <p className="max-w-[90rem] mx-auto text-center text-xs sm:text-xl text-slate-400 sm:text-slate-200 tabular-nums">
+          下注 ${room.settings.minBet} – ${room.settings.maxBet} · 玩家 {room.players.length}/{room.settings.maxPlayers} · 牌組 {room.settings.numDecks} 副
+        </p>
       </footer>
     </div>
   );

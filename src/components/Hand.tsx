@@ -1,33 +1,43 @@
 /**
- * Hand Component - Display a hand of cards
- * Version: 1.0.0
+ * 手牌：疊牌間距依張數調整，點數膠囊壓在牌底（inline 時放在右側）。
  */
 
 import type { Card as CardType } from '../types';
-import Card from './Card';
+import Card, { type CardSize } from './Card';
 
 interface HandProps {
   cards: CardType[];
   value?: number;
-  label?: string;
   isDealer?: boolean;
-  size?: 'sm' | 'md' | 'lg';
+  size?: CardSize;
+  /** 手機上牌與點數橫排（精簡座位列用）；桌機一律直排。 */
+  inlineOnMobile?: boolean;
   className?: string;
 }
 
-export default function Hand({ cards, value, label, isDealer = false, size = 'md', className = '' }: HandProps) {
-  return (
-    <div className={`flex flex-col items-center ${className}`}>
-      {label && (
-        <p className="text-slate-400 text-sm mb-2">{label}</p>
-      )}
+function overlap(size: CardSize, count: number): string {
+  if (size === 'dealer') return count <= 3 ? '0.75rem' : '-2.5rem';
+  if (count <= 2) return '-0.25rem';
+  if (count === 3) return '-1.25rem';
+  return '-2rem';
+}
 
-      <div className="flex items-center gap-1">
+function pillTone(value: number): string {
+  if (value > 21) return 'border-red-500 text-red-300';
+  if (value === 21) return 'border-amber-300 text-amber-300';
+  return 'border-amber-500 text-white';
+}
+
+export default function Hand({ cards, value, isDealer = false, size = 'seat', inlineOnMobile = false, className = '' }: HandProps) {
+  const gap = overlap(size, cards.length);
+
+  return (
+    <div className={`flex flex-col items-center ${inlineOnMobile ? 'max-sm:flex-row max-sm:gap-2' : ''} ${className}`}>
+      <div className="flex items-center">
         {cards.map((card, index) => (
           <div
             key={card.hidden ? `hidden-${index}` : `${card.suit}-${card.rank}-${index}`}
-            className="transition-transform hover:-translate-y-1"
-            style={{ marginLeft: index > 0 ? (size === 'sm' ? '-20px' : '-30px') : 0 }}
+            style={{ marginLeft: index > 0 ? gap : 0 }}
           >
             <Card card={card} size={size} />
           </div>
@@ -35,16 +45,12 @@ export default function Hand({ cards, value, label, isDealer = false, size = 'md
       </div>
 
       {value !== undefined && (
-        <div className={`mt-2 px-3 py-1 rounded-full text-sm font-bold ${
-          value > 21
-            ? 'bg-red-500/20 text-red-400'
-            : value === 21
-            ? 'bg-amber-500/20 text-amber-400'
-            : 'bg-slate-700 text-white'
-        }`}>
+        <div
+          className={`${inlineOnMobile ? 'sm:-mt-3' : '-mt-3'} relative z-[1] min-w-[3.5rem] px-3 py-0.5 rounded-full border-2 bg-[#06241a] text-center text-lg sm:text-xl font-bold tabular-nums ${pillTone(value)}`}
+        >
           {value > 21 ? '爆牌' : value}
           {cards.length === 2 && value === 21 && !isDealer && (
-            <span className="ml-1 text-amber-400">21點!</span>
+            <span className="ml-1 text-sm">21點!</span>
           )}
         </div>
       )}

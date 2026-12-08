@@ -42,7 +42,7 @@ export default function BetSelector({ minBet, maxBet, balance, onPlaceBet, disab
   };
 
   return (
-    <div className="bg-slate-800/80 rounded-xl p-6 border border-slate-700">
+    <div className="bg-[#0e231c] rounded-2xl p-4 sm:p-6 border border-emerald-900/70">
       <h3 className="text-white font-bold text-lg mb-4 text-center">選擇下注金額</h3>
 
       {/* Current bet display */}
@@ -73,7 +73,7 @@ export default function BetSelector({ minBet, maxBet, balance, onPlaceBet, disab
         <button
           onClick={handleClear}
           disabled={disabled}
-          className="flex-1 min-h-12 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-all disabled:opacity-50"
+          className="flex-1 min-h-12 py-3 border border-emerald-800/80 hover:bg-emerald-900/40 text-slate-200 rounded-lg transition-all disabled:opacity-50"
         >
           清除
         </button>
