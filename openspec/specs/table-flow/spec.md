@@ -160,6 +160,10 @@ Game Hub 不再保留座位時，畫面重連後 SHALL 回到大廳。
 - **WHEN** 從登入、大廳、等待、下注、自己回合、他人回合打到結算
 - **THEN** 每個階段都通過上述檢查，截圖存在 `docs/screenshots/polish/`
 
+#### Scenario: 手機上他人回合的長名字標題（SCREEN-390）
+- **WHEN** 390 寬、輪到名字很長的玩家（`test-bot-with-long-name`）
+- **THEN** 標題只截斷名字，「的回合」完整顯示在畫面內（`src/pages/GamePage.tsx:93`、`tests/screens.spec.ts:79`）
+
 ### Requirement: 牌局中不能重開
 後端 SHALL 只在等待或公布結果後接受開始下注；下注中與玩家回合中 SHALL 拒絕。
 
