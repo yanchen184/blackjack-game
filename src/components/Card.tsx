@@ -51,11 +51,13 @@ const DESKTOP_PIP: Record<CardSize, string> = {
 };
 
 const DENSE = { box: 'sm:w-[3.25rem] sm:h-[4.5rem] sm:rounded-md', corner: 'sm:text-base', pip: 'sm:text-2xl' };
+const DENSE_MOBILE = { box: 'w-[4.25rem] h-[5.375rem] rounded-lg', corner: 'text-lg', pip: 'text-3xl' };
 
 export default function Card({ card, size = 'seat', dense = false, className = '' }: CardProps) {
-  const box = `${MOBILE_BOX[size]} ${dense ? DENSE.box : DESKTOP_BOX[size]}`;
-  const corner = `${MOBILE_CORNER[size]} ${dense ? DENSE.corner : DESKTOP_CORNER[size]}`;
-  const pip = `${MOBILE_PIP[size]} ${dense ? DENSE.pip : DESKTOP_PIP[size]}`;
+  const small = dense && size !== 'compact';
+  const box = `${small ? DENSE_MOBILE.box : MOBILE_BOX[size]} ${dense ? DENSE.box : DESKTOP_BOX[size]}`;
+  const corner = `${small ? DENSE_MOBILE.corner : MOBILE_CORNER[size]} ${dense ? DENSE.corner : DESKTOP_CORNER[size]}`;
+  const pip = `${small ? DENSE_MOBILE.pip : MOBILE_PIP[size]} ${dense ? DENSE.pip : DESKTOP_PIP[size]}`;
 
   if (card.hidden) {
     return (

@@ -71,16 +71,16 @@ export default function LobbyPage({
   ];
 
   const statsPanel = (
-    <section aria-labelledby="stats-title" className={`${PANEL} p-4 sm:p-5 lg:px-6 lg:col-start-2 lg:row-start-1`}>
-      <h2 id="stats-title" className="text-white text-xl lg:text-[2rem] font-bold mb-3 lg:mb-4">我的戰績</h2>
-      <dl className="grid grid-cols-4 lg:grid-cols-2 border-t border-[#3f6b55]">
+    <section aria-labelledby="stats-title" className={`${PANEL} px-3 py-2.5 sm:p-5 lg:px-6 max-lg:order-2 lg:col-start-2 lg:row-start-1`}>
+      <h2 id="stats-title" className="text-white text-[1.375rem] lg:text-[2rem] font-bold mb-1 sm:mb-3 lg:mb-4">我的戰績</h2>
+      <dl className="grid grid-cols-2 border-t border-[#3f6b55]">
         {stats.map((s, i) => (
           <div
             key={s.label}
-            className={`py-2 lg:py-2.5 px-2 lg:px-3 border-[#3f6b55] ${i < 2 ? 'lg:border-b' : ''} max-lg:border-b ${i % 4 !== 0 ? 'max-lg:border-l' : ''} ${i % 2 === 1 ? 'lg:border-l' : ''}`}
+            className={`py-1 sm:py-2 lg:py-2.5 px-2.5 lg:px-3 border-[#3f6b55] ${i < 2 ? 'border-b' : ''} ${i % 2 === 1 ? 'border-l' : ''}`}
           >
-            <dt className="text-slate-300 text-xs lg:text-lg">{s.label}</dt>
-            <dd className="text-white text-xl lg:text-[2.5rem] lg:leading-tight font-bold tabular-nums mt-0.5">{s.value}</dd>
+            <dt className="text-slate-300 text-base lg:text-lg">{s.label}</dt>
+            <dd className="text-white text-[2rem] leading-none sm:leading-tight lg:text-[2.5rem] font-bold tabular-nums mt-0.5">{s.value}</dd>
           </div>
         ))}
       </dl>
@@ -89,26 +89,26 @@ export default function LobbyPage({
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-[#3f6b55] px-4 lg:px-[1.875rem] py-3 lg:py-4">
-        <div className="max-w-[90rem] mx-auto flex flex-wrap justify-between items-center gap-3">
-          <div className="flex items-center gap-3 sm:gap-4">
-            <h1 className="text-xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-amber-400 whitespace-nowrap">
+      <header className="border-b border-[#3f6b55] px-4 lg:px-[1.875rem] py-2.5 sm:py-3 lg:py-4">
+        <div className="max-w-[90rem] mx-auto flex flex-wrap justify-between items-center gap-x-3 gap-y-2 sm:gap-3">
+          <div className="flex items-center justify-between gap-3 sm:gap-4 max-sm:w-full">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-amber-400 whitespace-nowrap">
               <span aria-hidden="true" className="mr-1.5 lg:mr-4 lg:text-[3.25rem] lg:leading-none align-[-0.1em]">♠</span>21點 Blackjack
             </h1>
-            <p className="flex items-center gap-1.5 lg:gap-2.5 text-slate-200 text-sm lg:text-lg whitespace-nowrap lg:ml-4" aria-live="polite">
+            <p className="flex items-center gap-1.5 lg:gap-2.5 text-slate-200 text-base sm:text-sm lg:text-lg whitespace-nowrap lg:ml-4" aria-live="polite">
               <span className={`w-2 h-2 rounded-full ${online ? 'bg-green-500' : 'bg-red-500 animate-pulse motion-reduce:animate-none'}`} aria-hidden="true" />
               {online ? '已連線' : '連線中...'}
             </p>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="flex items-center gap-2 sm:gap-3 min-h-11 lg:min-h-12 px-3 sm:px-4 lg:px-7 lg:gap-6 rounded-xl border border-[#4f7f66] bg-black/20">
-              <span className="text-white font-medium text-sm sm:text-base lg:text-xl lg:font-semibold max-w-[8rem] sm:max-w-[12rem] truncate">{player.name}</span>
-              <span className="text-amber-400 text-sm sm:text-base lg:text-xl font-bold tabular-nums">${player.balance.toLocaleString()}</span>
+          <div className="flex items-center gap-3 max-sm:w-full">
+            <div className="flex items-center gap-4 sm:gap-3 max-sm:flex-1 min-w-0 min-h-11 lg:min-h-12 px-3 sm:px-4 lg:px-7 lg:gap-6 rounded-xl border border-[#4f7f66] bg-black/20">
+              <span className="text-white font-semibold text-base lg:text-xl max-w-[10rem] sm:max-w-[12rem] truncate">{player.name}</span>
+              <span className="text-amber-400 text-lg sm:text-base lg:text-xl font-bold tabular-nums">${player.balance.toLocaleString()}</span>
             </div>
             <button
               onClick={onLogout}
-              className={`min-h-11 lg:min-h-12 px-4 lg:px-5 lg:text-xl ${OUTLINE} rounded-xl ${PRESS}`}
+              className={`min-h-11 lg:min-h-12 max-sm:w-[5.125rem] px-4 lg:px-5 text-lg sm:text-base lg:text-xl font-semibold sm:font-normal ${OUTLINE} rounded-xl ${PRESS}`}
             >
               登出
             </button>
@@ -133,9 +133,9 @@ export default function LobbyPage({
         <div className="grid lg:grid-cols-[minmax(0,1fr)_27rem] gap-4 sm:gap-6 lg:gap-10 items-start">
           {statsPanel}
 
-          <section aria-labelledby="rooms-title" className="lg:col-start-1 lg:row-start-1 lg:row-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4 lg:mb-6">
-              <h2 id="rooms-title" className="text-white text-2xl lg:text-[2.5rem] font-bold">
+          <section aria-labelledby="rooms-title" className="max-lg:order-1 lg:col-start-1 lg:row-start-1 lg:row-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3 sm:mb-4 lg:mb-6">
+              <h2 id="rooms-title" className="text-white text-[1.625rem] lg:text-[2.5rem] font-bold">
                 房間列表 <span className="text-slate-400 font-normal text-sm tabular-nums">({rooms.length})</span>
               </h2>
               <div className="flex gap-2">
@@ -176,19 +176,19 @@ export default function LobbyPage({
                   const full = room.playerCount >= room.maxPlayers;
                   const busy = room.phase !== 'waiting' && room.phase !== 'result';
                   return (
-                    <li key={room.id} className="p-3 sm:px-5 sm:py-5 lg:px-6 flex items-center justify-between gap-3 rounded-xl bg-[#091c15] border border-[#3f6b55]">
+                    <li key={room.id} className="px-3 py-2 sm:px-5 sm:py-5 lg:px-6 flex items-center justify-between gap-3 rounded-xl bg-[#091c15] border border-[#3f6b55]">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 lg:gap-7 mb-1">
-                          <span className="text-white font-mono font-bold text-lg sm:text-3xl lg:text-[2.25rem] lg:tracking-wider">{room.id}</span>
+                        <div className="flex items-center gap-2 lg:gap-7 sm:mb-1">
+                          <span className="text-white font-mono font-bold text-[1.375rem] leading-tight sm:text-3xl lg:text-[2.25rem] lg:tracking-wider">{room.id}</span>
                           <span className={`text-xs sm:text-sm lg:text-lg font-semibold px-2 lg:px-4 py-0.5 rounded-md lg:rounded-lg ring-1 ${phase.tone}`}>{phase.text}</span>
                         </div>
-                        <div className="text-slate-400 lg:text-slate-200 text-sm sm:text-lg lg:text-[1.375rem] truncate">
+                        <div className="text-slate-300 lg:text-slate-200 text-sm sm:text-lg lg:text-[1.375rem] truncate">
                           房主 {room.hostName}<span aria-hidden="true" className="mx-1 lg:mx-8 text-slate-500">｜</span>下注 ${room.minBet} – ${room.maxBet}
                         </div>
                       </div>
 
                       <div className="flex items-center gap-3 lg:gap-11 shrink-0">
-                        <p className="text-slate-200 lg:text-white text-sm sm:text-xl lg:text-2xl lg:font-bold tabular-nums" aria-label={`${room.playerCount} / ${room.maxPlayers} 位玩家`}>
+                        <p className="text-white text-base font-bold sm:font-normal sm:text-slate-200 sm:text-xl lg:text-white lg:text-2xl lg:font-bold tabular-nums" aria-label={`${room.playerCount} / ${room.maxPlayers} 位玩家`}>
                           {room.playerCount}/{room.maxPlayers}
                         </p>
                         <button
@@ -207,14 +207,11 @@ export default function LobbyPage({
             )}
           </section>
 
-          <section aria-labelledby="rules-title" className={`${PANEL} p-4 sm:p-5 lg:px-6 lg:col-start-2 lg:row-start-2`}>
-            <h2 id="rules-title" className="text-white text-xl lg:text-[2rem] font-bold mb-3">規則</h2>
-            <ul className="flex flex-col gap-2 lg:gap-1.5 text-slate-300 lg:text-slate-100 text-sm lg:text-xl">
+          <section aria-labelledby="rules-title" className={`${PANEL} px-3 py-2.5 sm:p-5 lg:px-6 max-lg:order-3 lg:col-start-2 lg:row-start-2`}>
+            <h2 id="rules-title" className="text-white text-[1.375rem] lg:text-[2rem] font-bold mb-1 sm:mb-2 lg:mb-3">規則</h2>
+            <ul className="flex flex-col gap-0.5 sm:gap-1 lg:gap-1.5 text-slate-100 text-base lg:text-xl">
               {RULES.map(rule => (
-                <li key={rule} className="flex gap-2">
-                  <span aria-hidden="true" className="text-amber-400 lg:hidden">•</span>
-                  <span>{rule}</span>
-                </li>
+                <li key={rule}>{rule}</li>
               ))}
             </ul>
           </section>

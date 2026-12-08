@@ -36,9 +36,9 @@ const OUTCOME_TEXT: Record<string, string> = {
 };
 
 function outcomeTone(outcome: string): string {
-  if (outcome === 'win' || outcome === 'blackjack') return 'bg-green-500/15 text-green-300 ring-green-500/40';
-  if (outcome === 'lose' || outcome === 'bust') return 'bg-red-500/15 text-red-300 ring-red-500/40';
-  return 'bg-white/10 text-slate-200 ring-white/20';
+  if (outcome === 'win' || outcome === 'blackjack') return 'text-green-300';
+  if (outcome === 'lose' || outcome === 'bust') return 'text-red-300';
+  return 'text-slate-200';
 }
 
 function Notice({ children }: { children: ReactNode }) {
@@ -46,10 +46,10 @@ function Notice({ children }: { children: ReactNode }) {
 }
 
 /** 桌面上方的弧形規則字。 */
-function TableArc() {
+function TableArc({ tight = false }: { tight?: boolean }) {
   const id = useId();
   return (
-    <svg viewBox="0 0 760 80" aria-hidden="true" className="block w-full max-w-[20rem] sm:max-w-none sm:w-[44rem] h-auto mx-auto -mt-2 -mb-1 sm:mt-0 sm:-mb-6">
+    <svg viewBox="0 0 760 80" aria-hidden="true" className={`block w-full max-w-[20rem] sm:max-w-none sm:w-[44rem] h-auto mx-auto -mt-2 ${tight ? '-mb-4' : '-mb-1'} sm:mt-0 sm:-mb-6`}>
       <path id={id} d="M 20 74 Q 380 -6 740 74" fill="none" />
       <text className="fill-amber-300/80 font-serif text-[28px] font-bold tracking-[0.06em]">
         <textPath href={`#${id}`} startOffset="50%" textAnchor="middle">BLACKJACK PAYS 3 TO 2 · 莊家 17 點停牌</textPath>
@@ -116,8 +116,8 @@ export default function GamePage({
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="sticky top-0 z-10 bg-ink/90 backdrop-blur-md border-b border-emerald-900/70 px-3 sm:px-5 py-2 sm:py-3">
-        <div className="max-w-[90rem] mx-auto grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-x-2 sm:gap-x-4 gap-y-1">
+      <header className={`sticky top-0 z-10 bg-ink/90 backdrop-blur-md border-b border-emerald-900/70 px-3 sm:px-5 ${isResult ? 'pt-1.5 pb-1' : 'py-2'} sm:py-3`}>
+        <div className={`max-w-[90rem] mx-auto grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-x-2 sm:gap-x-4 ${isResult ? 'gap-y-0' : 'gap-y-1'}`}>
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 sm:col-start-1 sm:row-start-1">
             <button
               onClick={onLeaveRoom}
@@ -126,17 +126,17 @@ export default function GamePage({
               &larr; 離開
             </button>
             <h1 className="text-white font-bold sm:text-2xl whitespace-nowrap sm:pl-5 sm:border-l sm:border-emerald-800/80">
-              <span className="sr-only sm:not-sr-only">房間 </span><span className="font-mono sm:font-sans sm:tracking-wide">{room.id}</span>
+              <span className="sr-only sm:not-sr-only">房間 </span><span className="sm:tracking-wide">{room.id}</span>
             </h1>
-            <p className="text-slate-400 sm:text-white text-sm sm:text-2xl whitespace-nowrap sm:pl-5 sm:border-l sm:border-emerald-800/80">
+            <p className="text-white max-sm:font-bold sm:text-2xl whitespace-nowrap sm:pl-5 sm:border-l sm:border-emerald-800/80">
               <span className="sm:hidden" aria-hidden="true">· </span>第 {room.roundNumber} 局
             </p>
           </div>
 
           <div className="flex justify-end sm:col-start-3 sm:row-start-1">
-            <div className="flex items-center gap-2 sm:gap-11 min-h-11 sm:min-h-[3.25rem] px-3 sm:px-6 rounded-full sm:rounded-xl border border-[#4f7f66] bg-black/20">
+            <div className="flex items-center gap-2 sm:gap-11 min-h-11 sm:min-h-[3.25rem] max-sm:pl-1 sm:px-6 sm:rounded-xl sm:border sm:border-[#4f7f66] sm:bg-black/20">
               <span className="hidden sm:inline text-white font-semibold sm:text-2xl max-w-[12rem] truncate">{player.name}</span>
-              <span className="text-amber-400 font-bold tabular-nums sm:text-2xl">${balance.toLocaleString()}</span>
+              <span className="text-amber-400 font-bold tabular-nums text-xl sm:text-2xl">${balance.toLocaleString()}</span>
             </div>
           </div>
 
@@ -154,11 +154,11 @@ export default function GamePage({
         </div>
       )}
 
-      <main className={`flex-1 px-3 sm:px-6 pt-3 pb-4 max-w-[90rem] mx-auto w-full flex flex-col gap-4 ${isResult ? 'sm:pt-2 sm:pb-2 sm:gap-2' : 'sm:pt-4 sm:gap-5'}`}>
-        <div className={`sm:felt sm:rounded-[50%/34%] sm:px-12 sm:pt-1 ${isResult ? 'lg:px-40 sm:pb-24 sm:gap-2' : 'lg:px-16 sm:pb-[4.5rem] sm:gap-3'} flex flex-col gap-4`}>
-          <section aria-label="莊家" className="max-sm:felt max-sm:rounded-2xl max-sm:px-4 max-sm:py-4 flex flex-col items-center gap-2 sm:gap-3">
-            <TableArc />
-            <p className={`px-4 sm:px-9 py-0.5 ${isResult ? 'sm:py-0.5' : 'sm:py-1'} rounded-full border sm:border-2 border-amber-500/60 sm:border-amber-400/80 bg-black/25 text-amber-200 text-sm ${isResult ? 'sm:text-lg' : 'sm:text-2xl'} font-bold`}>莊家</p>
+      <main className={`flex-1 px-3 sm:px-6 pt-3 pb-4 max-w-[90rem] mx-auto w-full flex flex-col gap-4 ${isResult ? 'max-sm:pt-1.5 sm:pt-2 sm:pb-2 sm:gap-2' : 'sm:pt-4 sm:gap-5'}`}>
+        <div className={`sm:felt sm:px-12 sm:pt-1 ${isResult ? 'sm:rounded-[50%/34%] lg:px-40 sm:pb-24 sm:gap-2' : 'sm:rounded-[20rem/9rem] lg:px-16 sm:pb-20 sm:gap-3'} flex flex-col ${isResult ? 'gap-2.5' : 'gap-4'}`}>
+          <section aria-label="莊家" className={`max-sm:felt max-sm:rounded-2xl max-sm:px-4 ${isResult ? 'max-sm:pt-2 max-sm:pb-1' : 'max-sm:py-4'} flex flex-col items-center ${isResult ? 'gap-1.5' : 'gap-2'} sm:gap-3`}>
+            <TableArc tight={isResult} />
+            <p className={`px-4 sm:px-9 ${isResult ? 'py-0 sm:py-0.5' : 'py-0.5 sm:py-1'} rounded-full border sm:border-2 border-amber-500/60 sm:border-amber-400/80 bg-black/25 text-amber-200 text-sm ${isResult ? 'sm:text-lg' : 'sm:text-2xl'} font-bold`}>莊家</p>
             {room.dealer?.hand?.length > 0 ? (
               <Hand
                 cards={room.dealer.hand}
@@ -172,7 +172,7 @@ export default function GamePage({
             )}
           </section>
 
-          <section aria-label="座位" className={`flex flex-col sm:grid sm:grid-cols-5 gap-3 sm:gap-4 ${isResult ? '' : 'sm:mt-2'}`}>
+          <section aria-label="座位" className={`flex flex-col sm:grid sm:grid-cols-5 ${isResult ? 'gap-2.5' : 'gap-3'} sm:gap-4 ${isResult ? '' : 'sm:mt-2'}`}>
             {room.players.map(p => (
               <PlayerSlot
                 key={p.id}
@@ -191,7 +191,7 @@ export default function GamePage({
               </div>
             ))}
             {emptySeats > 0 && (
-              <p className="sm:hidden rounded-xl border border-dashed border-white/20 py-2 text-center text-slate-400 text-sm">
+              <p className={`sm:hidden rounded-xl border border-dashed border-white/20 ${isResult ? 'py-1.5' : 'py-2'} text-center text-slate-400 text-sm`}>
                 空位 ×{emptySeats}
               </p>
             )}
@@ -279,15 +279,15 @@ export default function GamePage({
           {isResult && (
             <div className="flex flex-col items-center gap-4 sm:gap-1.5 text-center">
               {results && results.length > 0 && (
-                <div className="w-full max-w-3xl sm:max-w-[47.5rem] rounded-2xl border border-emerald-900/70 sm:border-[#4f7f66] bg-[#0e231c] sm:bg-black/20 px-4 py-4 sm:px-6 sm:py-2">
-                  <h3 className="flex items-center gap-3 text-amber-200 font-bold sm:text-[1.625rem] sm:leading-8 mb-3 sm:mb-0.5">
+                <div className="w-full max-w-3xl sm:max-w-[47.5rem] rounded-2xl border border-emerald-900/70 sm:border-[#4f7f66] bg-[#0e231c] sm:bg-black/20 px-4 py-2 sm:px-6 sm:py-2">
+                  <h3 className="flex items-center gap-3 text-amber-200 font-bold text-[1.375rem] sm:text-[1.625rem] sm:leading-8 mb-1 sm:mb-0.5">
                     <span aria-hidden="true" className="flex-1 h-px bg-amber-500/40" />
                     本局結果
                     <span aria-hidden="true" className="flex-1 h-px bg-amber-500/40" />
                   </h3>
-                  <ul className="flex flex-wrap sm:flex-col justify-center gap-2 sm:gap-0">
+                  <ul className="flex flex-col justify-center gap-0">
                     {results.map(result => (
-                      <li key={result.playerId} className={`px-4 py-2 sm:py-0 rounded-lg ring-1 sm:ring-0 sm:bg-transparent tabular-nums sm:text-2xl sm:leading-8 sm:font-bold ${outcomeTone(result.outcome)}`}>
+                      <li key={result.playerId} className={`px-4 py-0.5 leading-7 sm:py-0 tabular-nums text-lg font-bold sm:text-2xl sm:leading-8 ${outcomeTone(result.outcome)}`}>
                         {result.playerName}: {OUTCOME_TEXT[result.outcome] ?? result.outcome}
                         {result.payout !== 0 && ` (${result.payout > 0 ? '+' : '-'}$${Math.abs(result.payout)})`}
                       </li>
@@ -302,7 +302,7 @@ export default function GamePage({
                 <button
                   onClick={onStartBetting}
                   disabled={!connected}
-                  className={`${BIG_BUTTON} w-full sm:w-[25.5rem] sm:min-h-[3.75rem] sm:text-3xl ${GOLD}`}
+                  className={`${BIG_BUTTON} w-full max-sm:min-h-[3.25rem] max-sm:text-[1.75rem] sm:w-[25.5rem] sm:min-h-[3.75rem] sm:text-3xl ${GOLD}`}
                 >
                   下一局
                 </button>
