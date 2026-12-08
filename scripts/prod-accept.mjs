@@ -93,7 +93,12 @@ async function enterGame(browser, p) {
   await enter.waitFor({ timeout: TIMEOUT });
   await shot(p, '02-game-login');
   await enter.click();
-  await p.page.getByText('已連線').waitFor({ timeout: TIMEOUT });
+  const connected = p.page.getByText('已連線');
+  const leave = p.page.getByRole('button', { name: '離開' });
+  await connected.or(leave).first().waitFor({ timeout: TIMEOUT });
+  // 前一次中斷的執行若留在房間裡，伺服器會把帳號直接帶回那一桌。
+  if (await leave.isVisible()) await leave.click();
+  await connected.waitFor({ timeout: TIMEOUT });
   await p.page.getByText(p.name).first().waitFor();
   await shot(p, '03-game-lobby');
   step(`${p.label} 以「${p.name}」進入 21 點（${MODE}）`);
@@ -105,7 +110,7 @@ async function playRound([a, b]) {
   step(`${a.label} 建立 ${roomTitle}`);
 
   await b.page.getByRole('button', { name: '重新整理' }).click();
-  const row = b.page.locator('div', { hasText: `房主: ${a.name}` }).filter({ has: b.page.getByRole('button', { name: '加入' }) }).last();
+  const row = b.page.getByRole('listitem').filter({ hasText: `房主 ${a.name}` }).last();
   await row.getByRole('button', { name: '加入' }).click({ timeout: TIMEOUT });
   await b.page.getByText(roomTitle.trim()).first().waitFor({ timeout: TIMEOUT });
   await a.page.getByText(b.name).first().waitFor({ timeout: TIMEOUT });

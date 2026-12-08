@@ -76,8 +76,8 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
           me ? 'flex-col' : 'max-sm:items-center sm:flex-col'
         } ${frame} ${flash}`}
       >
-        <div className={`flex min-w-0 gap-x-2 gap-y-1 ${me ? 'flex-wrap items-center sm:flex-col sm:items-stretch' : 'max-sm:grid max-sm:shrink-0 max-sm:grid-cols-[auto_auto] max-sm:items-baseline max-sm:gap-y-0 max-sm:gap-x-2 sm:flex-col sm:items-stretch'}`}>
-          <p className="text-center font-bold text-white truncate sm:text-xl max-sm:text-left max-sm:min-w-16" title={player.name}>
+        <div className={`flex min-w-0 gap-x-2 gap-y-1 ${me ? 'flex-wrap items-center sm:flex-col sm:items-stretch' : 'max-sm:grid max-sm:min-w-0 max-sm:flex-1 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-y-0 max-sm:gap-x-2 sm:flex-col sm:items-stretch'}`}>
+          <p className="text-center font-bold text-white truncate sm:text-xl max-sm:text-left" title={player.name}>
             <span>{player.name}</span>
             {me && <span className="ml-1 text-slate-200">(你)</span>}
           </p>
