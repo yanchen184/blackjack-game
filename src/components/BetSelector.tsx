@@ -61,7 +61,7 @@ export default function BetSelector({ minBet, maxBet, balance, onPlaceBet, disab
             key={value}
             onClick={() => handleChipClick(value)}
             disabled={disabled || selectedAmount + value > balance}
-            className={`w-14 h-14 rounded-full bg-gradient-to-br ${CHIP_COLORS[value]} border-2 flex items-center justify-center text-white font-bold text-sm shadow-lg transform transition-all hover:scale-110 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed chip-bounce`}
+            className={`w-14 h-14 rounded-full bg-gradient-to-br ${CHIP_COLORS[value]} border-2 flex items-center justify-center text-white font-bold text-sm shadow-lg transform transition-all hover:scale-110 active:scale-95 motion-reduce:transform-none disabled:opacity-30 disabled:cursor-not-allowed chip-bounce`}
           >
             ${value}
           </button>
@@ -73,14 +73,14 @@ export default function BetSelector({ minBet, maxBet, balance, onPlaceBet, disab
         <button
           onClick={handleClear}
           disabled={disabled}
-          className="flex-1 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-all disabled:opacity-50"
+          className="flex-1 min-h-12 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-all disabled:opacity-50"
         >
           清除
         </button>
         <button
           onClick={handlePlaceBet}
           disabled={disabled || selectedAmount < minBet || selectedAmount > balance}
-          className="flex-1 py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-900 font-bold rounded-lg transition-all disabled:opacity-50"
+          className="flex-1 min-h-12 py-3 tabular-nums bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-900 font-bold rounded-lg transition-all disabled:opacity-50"
         >
           下注 ${selectedAmount}
         </button>

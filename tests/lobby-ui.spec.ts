@@ -1,18 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { startHub, type Hub } from './support/hub'
-import type { TicketClaims } from './support/lobby'
+import { LOBBY_PLAYER_ID, openWithLobby, type LobbyPageOptions } from './support/lobby-page'
 
 const SHOTS = 'artifacts/screenshots'
-const SUB = '0b6f1c2e-6a59-4c1e-9a43-5f0d6c7e8a91'
-const LOBBY_ID = `lobby-${SUB}`
-/** 不連真的 Firebase；Google 帳號未登入。 */
-const FIREBASE_STUB = `
-export const signInWithGoogle = async () => null
-export const signOutUser = async () => {}
-export const getIdToken = async () => null
-export const onAuthChange = (callback) => { callback(null); return () => {} }
-`
-
 let hub: Hub | undefined
 
 test.afterEach(async () => {
@@ -20,45 +10,9 @@ test.afterEach(async () => {
   hub = undefined
 })
 
-/** 大廳 SDK 的替身：session／ticket／logout 的行為與 game-lobby 的 sdk/yc-game-auth.js 對齊，每次 ticket() 都是新簽的票證。 */
-function sdkStub(origin: string, signedIn: boolean): string {
-  return `
-let user = ${signedIn ? JSON.stringify({ id: SUB, name: '大廳測試玩家' }) : 'null'}
-export async function session() { return { user } }
-export async function ticket(gameId) {
-  if (!user) throw new Error('請先登入大廳')
-  window.__lobbyTicketFor = gameId
-  return (await fetch(${JSON.stringify(origin)} + '/api/ticket?aud=' + encodeURIComponent(gameId))).json()
-}
-export function loginUrl(returnTo) {
-  return ${JSON.stringify(origin)} + '/login.html?return=' + encodeURIComponent(returnTo)
-}
-export async function logout() { user = null; window.__lobbyLoggedOut = true; return { ok: true } }
-`
-}
-
-async function open(page: Page, options: { signedIn?: boolean; claims?: TicketClaims; cards?: string; sdk?: 'ok' | 'down' } = {}) {
+async function open(page: Page, options: LobbyPageOptions & { cards?: string } = {}) {
   hub = await startHub(options.cards ?? '')
-  const { origin } = hub.lobby
-  await page.route(`${origin}/sdk/yc-game-auth.js`, (route) =>
-    options.sdk === 'down'
-      ? route.abort('connectionrefused')
-      : route.fulfill({
-          contentType: 'text/javascript',
-          headers: { 'Access-Control-Allow-Origin': '*' },
-          body: sdkStub(origin, options.signedIn ?? true),
-        }))
-  await page.route(`${origin}/api/ticket*`, async (route) =>
-    route.fulfill({
-      contentType: 'application/json',
-      headers: { 'Access-Control-Allow-Origin': '*' },
-      body: JSON.stringify({ ticket: await hub!.lobby.sign(options.claims) }),
-    }))
-  await page.route('**/src/firebase.ts*', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: FIREBASE_STUB }))
-  await page.route(`${origin}/login.html*`, (route) =>
-    route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<h1>遊戲王大廳登入</h1>' }))
-  await page.goto('./')
+  await openWithLobby(page, hub, options)
 }
 
 test('SSO-UI-01 已登入大廳：進入 21 點、玩完一局、餘額寫入、登出回登入頁', async ({ page }) => {
@@ -78,7 +32,7 @@ test('SSO-UI-01 已登入大廳：進入 21 點、玩完一局、餘額寫入、
   await page.getByRole('button', { name: '停牌' }).click()
   await expect(page.getByText(/贏了 \(\+\$10\)/)).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/sso-result.png` })
-  await expect.poll(async () => (await hub!.player(LOBBY_ID))?.balance).toBe(1010)
+  await expect.poll(async () => (await hub!.player(LOBBY_PLAYER_ID))?.balance).toBe(1010)
 
   await page.getByRole('button', { name: '← 離開' }).click()
   await page.getByRole('button', { name: '登出' }).click()
@@ -105,8 +59,15 @@ test('SSO-UI-03 票證過期：登入頁顯示原因且不建立玩家', async (
   expect(Object.keys(await hub!.players())).toEqual([])
 })
 
-test('SSO-UI-04 連不上大廳：大廳按鈕停用，Google 登入仍可用', async ({ page }) => {
+test('SSO-UI-04 連不上大廳：按鈕停用並提供重試', async ({ page }) => {
   await open(page, { sdk: 'down' })
   await expect(page.getByRole('button', { name: '連不上遊戲王大廳' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '使用 Google 帳號登入' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '重試' })).toBeEnabled()
+  await page.screenshot({ path: `${SHOTS}/sso-down.png` })
+})
+
+test('SSO-UI-05 登入頁只有大廳登入', async ({ page }) => {
+  await open(page)
+  await expect(page.getByRole('button', { name: '以大廳帳號「大廳測試玩家」進入' })).toBeEnabled()
+  await expect(page.getByText(/Google/)).toHaveCount(0)
 })

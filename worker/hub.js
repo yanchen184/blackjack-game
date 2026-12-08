@@ -40,13 +40,13 @@ export class BlackjackHub extends DurableObject {
   }
 
   /** 清空房間、連線與計時器；generation 遞增讓舊的計時器失效。 */
-  clear(cards) {
+  clear(cards, exact = false) {
     this.generation = (this.generation ?? 0) + 1;
     this.rooms = new Map(); // roomId -> room
     this.sockets = new Map(); // playerId -> { ws, roomId, playerName, balance, reconnectTimer }
     this.connections = new Set();
     this.lobbyKeys = lobbyKeys(this.issuer);
-    this.shuffle = cards.length > 0 ? fixedShuffle(cards) : undefined;
+    this.shuffle = cards.length > 0 ? fixedShuffle(cards, { exact }) : undefined;
   }
 
   later(ms, fn) {
@@ -214,7 +214,7 @@ export class BlackjackHub extends DurableObject {
     info.reconnectTimer = this.later(this.reconnectTimeoutMs, () => {
       if (this.sockets.get(playerId) !== info) return;
       this.sockets.delete(playerId);
-      this.leaveRoom(info.roomId, playerId);
+      this.leaveRoom(info.roomId, playerId).catch((error) => console.error(`[Blackjack] Leave failed for ${playerId}:`, error.message));
       console.log(`[Blackjack] Player ${playerId} removed after reconnect timeout`);
     });
   }
@@ -261,10 +261,43 @@ export class BlackjackHub extends DurableObject {
     else if (room.phase === blackjack.PHASE.DEALER) this.dealerTurn(room);
   }
 
+  /** 餘額低於最低注時重領起始籌碼。 */
+  async rebuy(ws, playerId, info) {
+    const room = info.roomId ? this.rooms.get(info.roomId) : null;
+    const seat = room?.players.find((p) => p.id === playerId);
+    const minBet = room ? room.settings.minBet : blackjack.validateSettings().minBet;
+    const balance = seat ? seat.balance : info.balance;
+    if (balance >= minBet) throw new Error('Balance is enough to play');
+    const updated = await this.players.rebuy(playerId);
+    info.balance = updated;
+    if (seat) {
+      seat.balance = updated;
+      blackjack.rejoinBetting(room, playerId);
+      this.broadcast(room.id, { type: 'BALANCE_UPDATED', playerId, balance: updated, room: blackjack.getRoomStateForClient(room) }, playerId);
+    }
+    send(ws, { type: 'BALANCE_UPDATED', playerId, balance: updated, room: room ? blackjack.getRoomStateForClient(room, playerId) : undefined });
+  }
+
+  /** 牌局進行中離開的玩家輸掉下注，寫入餘額與戰績。 */
+  async forfeit(room, playerId) {
+    const forfeited = blackjack.forfeitBet(room, playerId);
+    if (!forfeited) return;
+    const info = this.sockets.get(playerId);
+    if (info) info.balance = forfeited.balance;
+    try {
+      await this.players.saveRound(playerId, forfeited.balance, forfeited.result);
+    } catch (error) {
+      console.error(`[Blackjack] Failed to save forfeit for ${playerId}:`, error.message);
+    }
+  }
+
   /** 移除玩家，讓其餘玩家的牌局繼續。 */
-  leaveRoom(roomId, playerId) {
+  async leaveRoom(roomId, playerId) {
     const room = this.rooms.get(roomId);
     if (!room) return;
+    const generation = this.generation;
+    await this.forfeit(room, playerId);
+    if (generation !== this.generation || !room.players.some((p) => p.id === playerId)) return;
     const turnBefore = room.players[room.currentPlayerIndex]?.id;
     blackjack.removePlayer(room, playerId);
     if (room.players.length === 0) {
@@ -314,8 +347,14 @@ export class BlackjackHub extends DurableObject {
         const info = this.sockets.get(playerId);
         if (!info) return fail('Not logged in');
         if (info.roomId) return fail('Already in a room');
-        let room = blackjack.createRoom(playerId, payload.settings);
-        while (this.rooms.has(room.id)) room = blackjack.createRoom(playerId, payload.settings);
+        let settings;
+        try {
+          settings = blackjack.validateSettings(payload.settings);
+        } catch (error) {
+          return fail(error.message);
+        }
+        let room = blackjack.createRoom(playerId, settings);
+        while (this.rooms.has(room.id)) room = blackjack.createRoom(playerId, settings);
         room.players.push(this.newSeat(playerId, info));
         this.rooms.set(room.id, room);
         info.roomId = room.id;
@@ -330,7 +369,7 @@ export class BlackjackHub extends DurableObject {
         if (info.roomId) return fail('Already in a room');
         if (!room) return fail('Room not found');
         if (room.players.length >= room.settings.maxPlayers) return fail('Room is full');
-        if (room.phase !== 'waiting' && room.phase !== 'result') return fail('Game in progress');
+        if (room.settling || (room.phase !== 'waiting' && room.phase !== 'result')) return fail('Game in progress');
         room.players.push(this.newSeat(playerId, info));
         info.roomId = room.id;
         send(ws, { type: 'ROOM_JOINED', room: blackjack.getRoomStateForClient(room, playerId) });
@@ -345,9 +384,16 @@ export class BlackjackHub extends DurableObject {
       case 'LEAVE_ROOM': {
         const info = this.sockets.get(playerId);
         if (!info || !info.roomId) return fail('Not in a room');
-        this.leaveRoom(info.roomId, playerId);
+        const roomId = info.roomId;
         info.roomId = null;
-        send(ws, { type: 'LEFT_ROOM' });
+        this.leaveRoom(roomId, playerId).then(() => send(ws, { type: 'LEFT_ROOM', balance: info.balance }));
+        return;
+      }
+
+      case 'REBUY': {
+        const info = this.sockets.get(playerId);
+        if (!info) return fail('Not logged in');
+        this.rebuy(ws, playerId, info).catch((error) => fail(error.message));
         return;
       }
 
@@ -443,6 +489,7 @@ export class BlackjackHub extends DurableObject {
     const results = blackjack.calculateResults(updated);
     for (const player of updated.players) {
       const result = results.find((r) => r.playerId === player.id);
+      if (!result) continue;
       try {
         await this.players.saveRound(player.id, player.balance, result);
       } catch (error) {
@@ -480,7 +527,7 @@ export class BlackjackHub extends DurableObject {
           // 已關閉的連線
         }
       }
-      this.clear(String(body.cards ?? '').split(' ').filter(Boolean));
+      this.clear(String(body.cards ?? '').split(' ').filter(Boolean), Boolean(body.exact));
       this.storageDown = false;
       await this.ctx.storage.deleteAll();
       return json({ ok: true });

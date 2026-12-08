@@ -38,6 +38,31 @@ function generateRoomId() {
   return result;
 }
 
+const DEFAULT_SETTINGS = { minBet: 10, maxBet: 500, maxPlayers: 5, numDecks: 2 };
+const MAX_BET_LIMIT = 10000;
+const MAX_PLAYERS_LIMIT = 5;
+const MAX_DECKS_LIMIT = 8;
+
+const isIntIn = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+
+/**
+ * Validate room settings; missing fields use the defaults.
+ */
+function validateSettings(settings = {}) {
+  const merged = { ...DEFAULT_SETTINGS, ...(settings && typeof settings === 'object' ? settings : {}) };
+  const valid = isIntIn(merged.minBet, 1, MAX_BET_LIMIT)
+    && isIntIn(merged.maxBet, merged.minBet, MAX_BET_LIMIT)
+    && isIntIn(merged.maxPlayers, 1, MAX_PLAYERS_LIMIT)
+    && isIntIn(merged.numDecks, 1, MAX_DECKS_LIMIT);
+  if (!valid) throw new Error('Invalid room settings');
+  return {
+    minBet: merged.minBet,
+    maxBet: merged.maxBet,
+    maxPlayers: merged.maxPlayers,
+    numDecks: merged.numDecks
+  };
+}
+
 /**
  * Create a new room
  */
@@ -47,12 +72,7 @@ function createRoom(hostId, settings = {}) {
   return {
     id: roomId,
     hostId: hostId,
-    settings: {
-      minBet: settings.minBet || 10,
-      maxBet: settings.maxBet || 500,
-      maxPlayers: settings.maxPlayers || 5,
-      numDecks: settings.numDecks || 2
-    },
+    settings: validateSettings(settings),
     players: [],
     dealer: {
       hand: [],
@@ -141,15 +161,19 @@ function startBetting(room) {
     throw new Error('Round in progress');
   }
 
+  if (!room.players.some(p => p.balance >= room.settings.minBet)) {
+    throw new Error('No player can cover the minimum bet');
+  }
+
   room.phase = PHASE.BETTING;
   room.roundNumber++;
 
-  // Reset all players for new round
+  // Reset all players for new round; players who cannot cover the minimum bet sit out
   for (const player of room.players) {
     player.bet = 0;
     player.hand = [];
     player.handValue = 0;
-    player.status = PLAYER_STATUS.BETTING;
+    player.status = player.balance >= room.settings.minBet ? PLAYER_STATUS.BETTING : PLAYER_STATUS.WAITING;
     player.isReady = false;
   }
 
@@ -176,6 +200,10 @@ function placeBet(room, playerId, amount) {
     throw new Error('Player not in room');
   }
 
+  if (player.status !== PLAYER_STATUS.BETTING) {
+    throw new Error('Insufficient balance');
+  }
+
   if (!Number.isInteger(amount)) {
     throw new Error('Bet must be a whole number');
   }
@@ -198,7 +226,42 @@ function placeBet(room, playerId, amount) {
  * Check if all players have bet
  */
 function allPlayersBet(room) {
-  return room.players.every(p => p.isReady && p.bet > 0);
+  const bettors = room.players.filter(p => p.status === PLAYER_STATUS.BETTING);
+  return bettors.length > 0 && bettors.every(p => p.isReady && p.bet > 0);
+}
+
+/**
+ * A player who sat out gets a betting seat back after a rebuy.
+ */
+function rejoinBetting(room, playerId) {
+  const player = room.players.find(p => p.id === playerId);
+  if (player && room.phase === PHASE.BETTING && player.status === PLAYER_STATUS.WAITING
+      && player.balance >= room.settings.minBet) {
+    player.status = PLAYER_STATUS.BETTING;
+  }
+  return room;
+}
+
+const inHand = (player) => player.bet > 0 && player.hand.length > 0;
+
+/**
+ * A player leaving mid-round loses the bet. Returns the result to record, or null.
+ */
+function forfeitBet(room, playerId) {
+  const player = room.players.find(p => p.id === playerId);
+  const roundLive = room.phase === PHASE.PLAYING || room.phase === PHASE.DEALER
+    || (room.phase === PHASE.RESULT && room.settling);
+  if (!player || !roundLive || !inHand(player)) return null;
+  const result = {
+    playerId: player.id,
+    playerName: player.name,
+    bet: player.bet,
+    handValue: player.handValue,
+    payout: -player.bet,
+    outcome: 'lose'
+  };
+  player.balance -= player.bet;
+  return { result, balance: player.balance };
 }
 
 /**
@@ -213,8 +276,9 @@ function dealInitialCards(room, shuffle = deck.shuffleDeck) {
   room.deck = shuffle(deck.createMultiDeck(room.settings.numDecks));
   room.phase = PHASE.DEALING;
 
-  // Deal 2 cards to each player
+  // Deal 2 cards to each player who bet
   for (const player of room.players) {
+    if (player.bet <= 0) continue;
     player.hand = [deck.drawCard(room.deck), deck.drawCard(room.deck)];
     player.handValue = deck.calculateHandValue(player.hand);
 
@@ -230,20 +294,18 @@ function dealInitialCards(room, shuffle = deck.shuffleDeck) {
   room.dealer.handValue = deck.calculateHandValue(room.dealer.hand);
   room.dealer.hidden = true;
 
-  // Start playing phase
-  room.phase = PHASE.PLAYING;
-  room.currentPlayerIndex = 0;
-
-  // Skip players with blackjack
-  while (room.currentPlayerIndex < room.players.length &&
-         room.players[room.currentPlayerIndex].status === PLAYER_STATUS.BLACKJACK) {
-    room.currentPlayerIndex++;
-  }
-
-  // If all players have blackjack, go to dealer phase
-  if (room.currentPlayerIndex >= room.players.length) {
+  // Dealer peeks when showing an ace or a ten-value card; a blackjack ends the round at once
+  const upcard = room.dealer.hand[0];
+  if ((upcard.rank === 'A' || upcard.value === 10) && deck.isBlackjack(room.dealer.hand)) {
     room.phase = PHASE.DEALER;
+    room.currentPlayerIndex = room.players.length;
+    return room;
   }
+
+  // Start playing phase with the first player who can act
+  room.phase = PHASE.PLAYING;
+  room.currentPlayerIndex = -1;
+  moveToNextPlayer(room);
 
   return room;
 }
@@ -274,9 +336,11 @@ function playerHit(room, playerId) {
   player.hand.push(card);
   player.handValue = deck.calculateHandValue(player.hand);
 
-  // Check if busted
   if (deck.isBusted(player.hand)) {
     player.status = PLAYER_STATUS.BUST;
+    moveToNextPlayer(room);
+  } else if (player.handValue === 21) {
+    player.status = PLAYER_STATUS.STAND;
     moveToNextPlayer(room);
   }
 
@@ -383,8 +447,10 @@ function dealerPlay(room) {
   room.dealer.hidden = false;
   const drawnCards = [];
 
-  // Dealer must hit on 16 or less, stand on 17 or more
-  while (room.dealer.handValue < 17) {
+  // Dealer draws only while a standing hand still needs to be beaten; hits 16 or less, stands on all 17s
+  const contested = room.players.some(p => inHand(p)
+    && (p.status === PLAYER_STATUS.STAND || p.status === PLAYER_STATUS.DOUBLED));
+  while (contested && room.dealer.handValue < 17) {
     const card = deck.drawCard(room.deck);
     room.dealer.hand.push(card);
     room.dealer.handValue = deck.calculateHandValue(room.dealer.hand);
@@ -411,6 +477,7 @@ function calculateResults(room) {
   const results = [];
 
   for (const player of room.players) {
+    if (!inHand(player)) continue;
     let result = {
       playerId: player.id,
       playerName: player.name,
@@ -438,6 +505,12 @@ function calculateResults(room) {
         result.outcome = 'blackjack';
         player.balance += result.payout;
       }
+    }
+    // Dealer blackjack beats every other hand
+    else if (dealerBlackjack) {
+      result.payout = -player.bet;
+      result.outcome = 'lose';
+      player.balance -= player.bet;
     }
     // Dealer busted - player wins
     else if (dealerBusted) {
@@ -539,12 +612,15 @@ export {
   PHASE,
   PLAYER_STATUS,
   generateRoomId,
+  validateSettings,
   createRoom,
   addPlayer,
   removePlayer,
   startBetting,
   placeBet,
   allPlayersBet,
+  rejoinBetting,
+  forfeitBet,
   dealInitialCards,
   playerHit,
   playerStand,

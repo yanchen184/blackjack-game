@@ -1,11 +1,10 @@
 /**
- * WebSocket Hook for Blackjack
- * Version: 1.0.0
+ * 21 點 WebSocket 連線：登入、房間、牌局動作與餘額同步。
  */
 
 import { useRef, useCallback, useEffect, useState } from 'react';
 import type { WSMessage, PlayerData, RoomState, RoomListItem, GameResult, Card } from '../types';
-import { getIdToken } from '../firebase';
+import { errorText } from '../errorText';
 
 const WS_URL = import.meta.env.VITE_WS_URL || location.origin.replace(/^http/, 'ws');
 
@@ -15,12 +14,14 @@ interface UseWebSocketReturn {
   room: RoomState | null;
   rooms: RoomListItem[];
   results: GameResult[] | null;
+  /** 伺服器回報的最新餘額；登入後尚未收到時為 null。 */
+  balance: number | null;
   lastError: string | null;
   lastCard: Card | null;
   dealerCards: Card[];
   // Actions
   /** credentials 在每次連線（含重連）時呼叫，大廳票證只有 5 分鐘，所以每次都要新的。 */
-  login: (player: PlayerData, credentials?: Credentials) => void;
+  login: (player: PlayerData, credentials: Credentials) => void;
   /** 清掉登入身分並換一條未登入的連線。 */
   logout: () => void;
   createRoom: (settings?: Partial<{ minBet: number; maxBet: number; maxPlayers: number }>) => void;
@@ -32,15 +33,14 @@ interface UseWebSocketReturn {
   hit: () => void;
   stand: () => void;
   double: () => void;
+  /** 餘額不足最低注時把籌碼補回起始值。 */
+  rebuy: () => void;
 }
 
 export type LoginData = { idToken: string } | { lobbyTicket: string };
 export type Credentials = () => Promise<LoginData | null>;
 
-export const googleCredentials: Credentials = async () => {
-  const idToken = await getIdToken();
-  return idToken ? { idToken } : null;
-};
+const noCredentials: Credentials = async () => null;
 
 async function sendLogin(ws: WebSocket, credentials: Credentials): Promise<void> {
   const data = await credentials();
@@ -52,7 +52,7 @@ async function sendLogin(ws: WebSocket, credentials: Credentials): Promise<void>
 export function useWebSocket(): UseWebSocketReturn {
   const wsRef = useRef<WebSocket | null>(null);
   const playerRef = useRef<PlayerData | null>(null);
-  const credentialsRef = useRef<Credentials>(googleCredentials);
+  const credentialsRef = useRef<Credentials>(noCredentials);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldReconnectRef = useRef(true);
 
@@ -61,6 +61,7 @@ export function useWebSocket(): UseWebSocketReturn {
   const [room, setRoom] = useState<RoomState | null>(null);
   const [rooms, setRooms] = useState<RoomListItem[]>([]);
   const [results, setResults] = useState<GameResult[] | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [lastCard, setLastCard] = useState<Card | null>(null);
   const [dealerCards, setDealerCards] = useState<Card[]>([]);
@@ -94,6 +95,13 @@ export function useWebSocket(): UseWebSocketReturn {
         }
       };
 
+      // 房內狀態帶有每位玩家的餘額，自己那一筆就是最新餘額
+      const applyRoom = (next: RoomState | null) => {
+        setRoom(next);
+        const me = next?.players.find(p => p.id === playerRef.current?.id);
+        if (me) setBalance(me.balance);
+      };
+
       ws.onmessage = (event) => {
         if (!isCurrent()) return;
         try {
@@ -108,7 +116,7 @@ export function useWebSocket(): UseWebSocketReturn {
             case 'LOGGED_IN':
               // room 是 Hub 仍保留的座位；沒有座位時回到大廳
               setLoggedIn(true);
-              setRoom(msg.room ?? null);
+              applyRoom(msg.room ?? null);
               if (!msg.room) {
                 setResults(null);
                 setLastCard(null);
@@ -119,12 +127,13 @@ export function useWebSocket(): UseWebSocketReturn {
             case 'ROOM_CREATED':
             case 'ROOM_JOINED':
               if (msg.room) {
-                setRoom(msg.room);
+                applyRoom(msg.room);
                 setResults(null);
               }
               break;
 
             case 'LEFT_ROOM':
+              if (typeof msg.balance === 'number') setBalance(msg.balance);
               setRoom(null);
               setResults(null);
               setLastCard(null);
@@ -144,7 +153,7 @@ export function useWebSocket(): UseWebSocketReturn {
             case 'PLAYER_STAND':
             case 'ROUND_RESET':
               if (msg.room) {
-                setRoom(msg.room);
+                applyRoom(msg.room);
                 if (msg.type === 'ROUND_RESET' || msg.type === 'BETTING_STARTED') {
                   setResults(null);
                   setLastCard(null);
@@ -155,31 +164,31 @@ export function useWebSocket(): UseWebSocketReturn {
 
             case 'PLAYER_HIT':
             case 'PLAYER_DOUBLE':
-              if (msg.room) setRoom(msg.room);
+              if (msg.room) applyRoom(msg.room);
               if (msg.card) setLastCard(msg.card);
               break;
 
             case 'DEALER_TURN':
-              if (msg.room) setRoom(msg.room);
+              if (msg.room) applyRoom(msg.room);
               if (msg.drawnCards) setDealerCards(msg.drawnCards);
               break;
 
             case 'GAME_RESULT':
-              if (msg.room) setRoom(msg.room);
+              if (msg.room) applyRoom(msg.room);
               if (msg.results) setResults(msg.results);
-              // Update local player balance
-              if (playerRef.current && msg.room) {
-                const me = msg.room.players.find(p => p.id === playerRef.current?.id);
-                if (me) {
-                  playerRef.current.balance = me.balance;
-                }
+              break;
+
+            case 'BALANCE_UPDATED':
+              if (msg.room) applyRoom(msg.room);
+              if (msg.playerId === playerRef.current?.id && typeof msg.balance === 'number') {
+                setBalance(msg.balance);
               }
               break;
 
             case 'ERROR':
               setLastError(msg.code === 'LOBBY_TICKET_INVALID'
                 ? `大廳帳號驗證失敗：${msg.message}，請重新登入`
-                : msg.message || 'Unknown error');
+                : errorText(msg.message));
               setTimeout(() => setLastError(null), 3000);
               break;
 
@@ -240,8 +249,9 @@ export function useWebSocket(): UseWebSocketReturn {
     }
   }, []);
 
-  const login = useCallback((player: PlayerData, credentials: Credentials = googleCredentials) => {
+  const login = useCallback((player: PlayerData, credentials: Credentials) => {
     playerRef.current = player;
+    setBalance(player.balance);
     credentialsRef.current = credentials;
     setLoggedIn(false);
     const ws = wsRef.current;
@@ -253,8 +263,9 @@ export function useWebSocket(): UseWebSocketReturn {
 
   const logout = useCallback(() => {
     playerRef.current = null;
-    credentialsRef.current = googleCredentials;
+    credentialsRef.current = noCredentials;
     setLoggedIn(false);
+    setBalance(null);
     setRoom(null);
     setResults(null);
     setLastCard(null);
@@ -299,12 +310,17 @@ export function useWebSocket(): UseWebSocketReturn {
     send({ type: 'DOUBLE' });
   }, [send]);
 
+  const rebuy = useCallback(() => {
+    send({ type: 'REBUY' });
+  }, [send]);
+
   return {
     connected,
     loggedIn,
     room,
     rooms,
     results,
+    balance,
     lastError,
     lastCard,
     dealerCards,
@@ -318,6 +334,7 @@ export function useWebSocket(): UseWebSocketReturn {
     placeBet,
     hit,
     stand,
-    double
+    double,
+    rebuy
   };
 }

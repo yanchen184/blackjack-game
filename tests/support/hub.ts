@@ -34,6 +34,8 @@ export interface Hub {
   setStorageDown: (down: boolean) => Promise<void>
   /** 本次 startHub 之後 Worker 印出的 log。 */
   log: () => string
+  /** 清空 Hub 的連線、房間與儲存資料，大廳保持不變。 */
+  restart: () => Promise<void>
   stop: () => Promise<void>
 }
 
@@ -46,11 +48,12 @@ async function call(pathname: string, body?: Json): Promise<Json> {
 /**
  * 清空 Worker 的房間、連線與儲存資料，並啟動測試用大廳。
  * cards 是固定牌序，以空白分隔；依玩家兩張、莊家兩張、補牌的順序發出。
+ * exact 為 true 時牌堆只有 cards 這幾張。
  */
-export async function startHub(cards = ''): Promise<Hub> {
+export async function startHub(cards = '', { exact = false } = {}): Promise<Hub> {
   const lobby = await startFakeLobby()
   try {
-    await call('/__test/reset', { cards })
+    await call('/__test/reset', { cards, exact })
   } catch (error) {
     await lobby.close()
     throw error
@@ -69,6 +72,9 @@ export async function startHub(cards = ''): Promise<Hub> {
       await call('/__test/storage', { down })
     },
     log: () => readFileSync(WORKER_LOG).subarray(logStart).toString('utf8'),
+    restart: async () => {
+      await call('/__test/reset', { cards: '' })
+    },
     stop: async () => {
       await call('/__test/reset', { cards: '' })
       await lobby.close()
