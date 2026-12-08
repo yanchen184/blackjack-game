@@ -13,6 +13,7 @@ export function toClientStats(stats = {}) {
     pushes: stats.draws || 0,
     blackjacks: stats.blackjacks || 0,
     biggestWin: stats.biggestWin || 0,
+    rebuys: stats.rebuys || 0,
   };
 }
 
@@ -27,6 +28,7 @@ export function addRoundToStats(stats = {}, { outcome, payout }) {
     draws: (stats.draws || 0) + (outcome === 'push' ? 1 : 0),
     blackjacks: (stats.blackjacks || 0) + (outcome === 'blackjack' ? 1 : 0),
     biggestWin: Math.max(stats.biggestWin || 0, payout),
+    rebuys: stats.rebuys || 0,
   };
 }
 
@@ -67,5 +69,14 @@ export class PlayerStore {
       stats: result ? addRoundToStats(existing.stats, result) : existing.stats,
       lastSeen: new Date().toISOString(),
     });
+  }
+
+  /** 把餘額補回起始籌碼並記一次重領，回傳新餘額。 */
+  async rebuy(id) {
+    const key = this.key(id);
+    const existing = (await this.storage.get(key)) || {};
+    const stats = { ...(existing.stats || {}), rebuys: (existing.stats?.rebuys || 0) + 1 };
+    await this.storage.put(key, { ...existing, balance: DEFAULT_BALANCE, stats, lastSeen: new Date().toISOString() });
+    return DEFAULT_BALANCE;
   }
 }

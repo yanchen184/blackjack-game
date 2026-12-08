@@ -1,6 +1,8 @@
 # 21 點（Blackjack）
 
-多人 21 點：遊戲王大廳帳號或 Google 登入，最多 5 人同桌對莊家。
+多人 21 點：以遊戲王大廳（game.yanchen.app）帳號登入，最多 5 人同桌對莊家。
+
+![手機版牌桌](docs/screenshots/polish/390-5-my-turn.png)
 
 ```
 瀏覽器 ──HTTPS/WSS──> blackjack.yanchen.app（Cloudflare Worker）
@@ -16,10 +18,13 @@
 | `worker/index.js` | Worker 入口，分流 API／WebSocket 與靜態資產 |
 | `worker/hub.js` | Durable Object `BlackjackHub`：房間、輪次、結算、登入 |
 | `worker/game/` | 牌組與單局規則 |
-| `worker/auth/` | 大廳票證（ES256）與 Google ID token（RS256）驗證 |
+| `worker/auth/` | 大廳票證（ES256）與 Firebase ID token（RS256）驗證；前端只送大廳票證 |
 | `worker/players.js` | 玩家餘額與戰績（Durable Object 儲存） |
 | `wrangler.toml` | Worker、自訂網域、Durable Object 設定 |
 | `tests/` | Playwright 測試；`tests/support/worker-server.mjs` 啟動測試模式的 `wrangler dev` |
+| `scripts/simulate.mjs` | 機器人自我對局：`node scripts/simulate.mjs` 印出期望值、blackjack 率等指標 |
+| `docs/acceptance.md` | 驗收清單：規則矩陣、自我對局指標與通過範圍、截圖檢查 |
+| `docs/screenshots/polish/` | 1440 與 390 寬一整局的各階段截圖（`tests/screens.spec.ts` 產生） |
 | `openspec/specs/` | 現況規格 |
 | `docs/lobby-sso.md` | 大廳帳號登入的流程與實測紀錄 |
 

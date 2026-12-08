@@ -1,25 +1,22 @@
 /**
- * Blackjack 21 - Multiplayer Card Game
- * Version: 2.0.0 - Google Login + Balance Sync
+ * 21 點多人連線：登入 → 大廳 → 牌桌。
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import type { PlayerData, AppPage } from './types';
 import { useWebSocket } from './hooks/useWebSocket';
-import { AuthProvider } from './contexts/AuthContext';
-import { useAuth } from './contexts/useAuth';
-import LoginPage, { type LoginProvider } from './pages/LoginPage';
+import LoginPage from './pages/LoginPage';
 import { lobbyLogout, lobbyTicket } from './lobby';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 
-function AppContent() {
-  const { loading: authLoading, signOut } = useAuth();
+const lobbyCredentials = async () => ({ lobbyTicket: await lobbyTicket() });
+
+function App() {
   const [player, setPlayer] = useState<PlayerData | null>(null);
   const [page, setPage] = useState<Exclude<AppPage, 'game'>>('login');
-  const [provider, setProvider] = useState<LoginProvider>('google');
 
   const {
     connected,
@@ -27,6 +24,7 @@ function AppContent() {
     room,
     rooms,
     results,
+    balance,
     lastError,
     login,
     logout,
@@ -38,141 +36,81 @@ function AppContent() {
     placeBet,
     hit,
     stand,
-    double
+    double,
+    rebuy
   } = useWebSocket();
 
-  // Log version on mount
-  useEffect(() => {
-    console.log(`[Blackjack] Version ${VERSION}`);
-  }, []);
-
-  // Handle login
-  const handleLogin = useCallback((playerData: PlayerData, loginProvider: LoginProvider) => {
+  const handleLogin = useCallback((playerData: PlayerData) => {
     setPlayer(playerData);
-    setProvider(loginProvider);
-    login(playerData, loginProvider === 'lobby'
-      ? async () => ({ lobbyTicket: await lobbyTicket() })
-      : undefined);
+    login(playerData, lobbyCredentials);
     setPage('lobby');
   }, [login]);
 
-  // Handle logout
   const handleLogout = useCallback(async () => {
     logout();
     try {
-      if (provider === 'lobby') {
-        await lobbyLogout();
-      } else {
-        await signOut();
-      }
+      await lobbyLogout();
     } catch (err) {
       console.error('[Blackjack] Logout error:', err);
     }
     setPlayer(null);
     setPage('login');
-  }, [logout, provider, signOut]);
-
-  // Handle room creation
-  const handleCreateRoom = useCallback(() => {
-    createRoom();
-  }, [createRoom]);
-
-  // Handle room join
-  const handleJoinRoom = useCallback((roomId: string) => {
-    joinRoom(roomId);
-  }, [joinRoom]);
-
-  // Handle leave room
-  const handleLeaveRoom = useCallback(() => {
-    leaveRoom();
-  }, [leaveRoom]);
+  }, [logout]);
 
   // 在房內就顯示牌桌，離開後回到原本的頁面
   const currentPage: AppPage = room ? 'game' : page;
-
-  // 房間狀態更新時，帶入自己的最新餘額（離開房間後大廳仍顯示）
-  const [prevRoom, setPrevRoom] = useState(room);
-  if (room !== prevRoom) {
-    setPrevRoom(room);
-    const me = room?.players.find(p => p.id === player?.id);
-    if (player && me && me.balance !== player.balance) {
-      setPlayer({ ...player, balance: me.balance });
-    }
-  }
-
-  // Show error toast
-  useEffect(() => {
-    if (lastError) {
-      console.error('[Blackjack] Error:', lastError);
-    }
-  }, [lastError]);
-
-  // Show loading while checking auth state
-  if (authLoading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-4 border-amber-500 border-t-transparent mx-auto mb-4"></div>
-          <p className="text-slate-400">載入中...</p>
-        </div>
-      </div>
-    );
-  }
+  // 伺服器回報的最新餘額（結算、重領、離開房間）優先於登入時拿到的值
+  const shownPlayer = player && balance !== null ? { ...player, balance } : player;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-      {/* Error toast */}
       {lastError && (
-        <div className="fixed top-4 right-4 z-50 px-4 py-3 bg-red-500/90 text-white rounded-lg shadow-lg animate-pulse">
+        <div
+          role="alert"
+          className="fixed top-4 inset-x-4 sm:inset-x-auto sm:right-4 z-50 px-4 py-3 bg-red-600 text-white rounded-xl shadow-lg"
+        >
           {lastError}
         </div>
       )}
 
-      {/* Pages */}
       {currentPage === 'login' && (
         <LoginPage onLogin={handleLogin} />
       )}
 
-      {currentPage === 'lobby' && player && (
+      {currentPage === 'lobby' && shownPlayer && (
         <LobbyPage
-          player={player}
+          player={shownPlayer}
           connected={connected}
           loggedIn={loggedIn}
           rooms={rooms}
-          onCreateRoom={handleCreateRoom}
-          onJoinRoom={handleJoinRoom}
+          onCreateRoom={createRoom}
+          onJoinRoom={joinRoom}
           onRefreshRooms={getRooms}
+          onRebuy={rebuy}
           onLogout={handleLogout}
         />
       )}
 
-      {currentPage === 'game' && player && room && (
+      {currentPage === 'game' && shownPlayer && room && (
         <GamePage
-          player={player}
+          player={shownPlayer}
           room={room}
           results={results}
+          connected={connected && loggedIn}
           onStartBetting={startBetting}
           onPlaceBet={placeBet}
           onHit={hit}
           onStand={stand}
           onDouble={double}
-          onLeaveRoom={handleLeaveRoom}
+          onRebuy={rebuy}
+          onLeaveRoom={leaveRoom}
         />
       )}
 
-      {/* Version badge */}
-      <div className="fixed bottom-2 left-2 text-slate-600 text-xs">
+      <div className="py-1 text-center text-slate-600 text-[10px]" aria-hidden="true">
         v{VERSION}
       </div>
     </div>
-  );
-}
-
-function App() {
-  return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
   );
 }
 

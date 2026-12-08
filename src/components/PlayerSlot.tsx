@@ -18,7 +18,9 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
       case 'waiting':
         return <span className="text-slate-400">等待中</span>;
       case 'betting':
-        return <span className="text-amber-400">下注中...</span>;
+        return player.isReady
+          ? <span className="text-green-400">已下注</span>
+          : <span className="text-amber-400">下注中…</span>;
       case 'playing':
         return <span className="text-blue-400">遊戲中</span>;
       case 'stand':

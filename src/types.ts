@@ -96,6 +96,7 @@ export interface PlayerData {
     pushes: number;
     blackjacks: number;
     biggestWin: number;
+    rebuys: number;
   };
   createdAt: string;
   lastSeen: string;
@@ -147,6 +148,9 @@ export type WSMessageType =
   | 'DEALER_TURN'
   | 'GAME_RESULT'
   | 'ROUND_RESET'
+  // Chips
+  | 'REBUY'
+  | 'BALANCE_UPDATED'
   // Misc
   | 'ERROR'
   | 'PING'
@@ -164,6 +168,8 @@ export interface WSMessage {
   drawnCards?: Card[];
   results?: GameResult[];
   amount?: number;
+  /** LEFT_ROOM／BALANCE_UPDATED 帶的最新餘額。 */
+  balance?: number;
   /** ERROR 的分類，例如 LOBBY_TICKET_INVALID。 */
   code?: string;
   message?: string;

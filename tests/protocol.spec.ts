@@ -70,7 +70,10 @@ const ROUNDS = [
   { id: 'RULE-09', name: '玩家爆牌即輸', cards: '10 6 10 7 K', bet: 10, actions: ['HIT'], outcome: 'bust', payout: -10, dealer: 17 },
   { id: 'RULE-10', name: 'A 超過 21 點時改算 1', cards: 'A 5 10 7 K 4', bet: 10, actions: ['HIT', 'HIT', 'STAND'], outcome: 'win', payout: 10, dealer: 17 },
   { id: 'RULE-11', name: '加倍後補一張並以兩倍注結算', cards: '5 6 10 8 K', bet: 10, actions: ['DOUBLE'], outcome: 'win', payout: 20, dealer: 18 },
-  { id: 'GAP-01', name: '莊家 blackjack 與玩家三張 21 點算平手', cards: '7 7 A K 7', bet: 10, actions: ['HIT', 'STAND'], outcome: 'push', payout: 0, dealer: 21 },
+  { id: 'RULE-14', name: '莊家明牌 A 且為 blackjack 時先看牌，玩家不能行動、輸一倍', cards: '7 7 A K', bet: 10, actions: [], outcome: 'lose', payout: -10, dealer: 21 },
+  { id: 'RULE-15', name: '莊家明牌 10 點且為 blackjack 時先看牌，玩家輸一倍', cards: '10 8 K A', bet: 10, actions: [], outcome: 'lose', payout: -10, dealer: 21 },
+  { id: 'RULE-16', name: '補到 21 點自動停牌', cards: '5 6 10 8 K', bet: 10, actions: ['HIT'], outcome: 'win', payout: 10, dealer: 18 },
+  { id: 'RULE-17', name: '所有玩家都爆牌時莊家只翻牌不補牌', cards: '10 6 10 6 K 5', bet: 10, actions: ['HIT'], outcome: 'bust', payout: -10, dealer: 16 },
 ]
 
 for (const round of ROUNDS) {
@@ -94,6 +97,22 @@ test('RULE-12 莊家翻牌前，任何訊息都不含第二張牌', async () => 
     expect(dealer.hand[1]).toEqual({ hidden: true })
     expect(dealer.handValue).toBe(9)
   }
+})
+
+test('RULE-18 莊家先看牌成立時直接進莊家回合，玩家不能加倍或補牌', async () => {
+  const player = await deal('5 6 A K')
+  expect(player.messages.find((m) => m.type === 'CARDS_DEALT')?.room?.phase).toBe('dealer')
+  player.send('DOUBLE')
+  player.send('HIT')
+  expect(errors(await player.flush())).toEqual(['Not in playing phase', 'Not in playing phase'])
+  expect((await player.wait('GAME_RESULT')).results?.[0]).toMatchObject({ outcome: 'lose', payout: -10 })
+})
+
+test('RULE-19 莊家明牌 A 但沒有 blackjack 時照常行動', async () => {
+  const player = await deal('10 9 A 7')
+  expect(player.messages.find((m) => m.type === 'CARDS_DEALT')?.room?.phase).toBe('playing')
+  player.send('STAND')
+  expect((await player.wait('GAME_RESULT')).results?.[0]).toMatchObject({ outcome: 'win', payout: 10 })
 })
 
 test('RULE-13 補牌後或餘額不足時不能加倍', async () => {
@@ -178,7 +197,7 @@ test('ACCT-02 結算後的餘額與戰績會儲存並讀回', async () => {
 })
 
 test('ACCT-07 平手、勝、爆牌與 blackjack 各自計入戰績', async () => {
-  hub = await startHub('10 7 10 7 4 K')
+  hub = await startHub('10 7 10 7 3 K')
   const player = await Player.login('test-a')
   await createRoom(player)
   for (const actions of [['STAND'], ['HIT', 'STAND'], ['HIT', 'HIT']]) {
@@ -224,31 +243,20 @@ test('ROOM-06 結算後馬上開新局，新局可以打完', async () => {
 })
 
 test('ROOM-07 莊家無牌可補時取消該局，Game Hub 繼續運作', async () => {
-  const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']
-  const playerCards = ranks.flatMap((rank) => Array(rank === '2' || rank === '3' ? 3 : 4).fill(rank))
-  hub = await startHub([...playerCards, '2', '3'].join(' '))
-  const host = await Player.login('test-0')
-  host.send('CREATE_ROOM', { settings: { maxPlayers: 25, numDecks: 1 } })
-  const roomId = (await host.room('ROOM_CREATED')).id
-  const players = [host]
-  for (let i = 1; i < 25; i++) {
-    const player = await Player.login(`test-${i}`)
-    await join(player, roomId)
-    players.push(player)
-  }
-  host.send('START_BETTING')
-  await host.wait('BETTING_STARTED')
-  for (const player of players) {
-    player.send('PLACE_BET', { amount: 10 })
-    await player.flush()
-  }
-  for (const player of players) {
-    player.send('STAND')
-    await player.flush()
-  }
-  const room = await host.room('ROUND_RESET')
+  hub = await startHub('10 8 10 6', { exact: true })
+  const player = await Player.login('test-a')
+  await createRoom(player)
+  player.send('START_BETTING')
+  await player.wait('BETTING_STARTED')
+  player.send('PLACE_BET', { amount: 10 })
+  await player.wait('CARDS_DEALT')
+  player.send('STAND')
+  const room = await player.room('ROUND_RESET')
   expect(room.phase).toBe('waiting')
-  expect(room.players.map((player) => player.balance)).toEqual(Array(25).fill(1000))
+  expect(room.players[0].balance).toBe(1000)
+  expect(hub.log()).toContain('Deck is empty')
+  player.send('START_BETTING')
+  expect((await player.room('BETTING_STARTED')).phase).toBe('betting')
 })
 
 test('ROOM-13 斷線後在保留時間內重連，回到原牌局繼續', async () => {
@@ -345,12 +353,68 @@ test('ROOM-08 下注金額必須是整數', async () => {
   expect(errors(await player.flush())).toEqual(Array(3).fill('Bet must be a whole number'))
 })
 
-test('GAP-09 牌局中離開不會輸掉下注', async () => {
-  const [first] = await dealTable('10 6 10 7 10 9 K', ['test-a', 'test-b'])
+test('ROOM-16 牌局中離開即放棄本局下注，記一場輸', async () => {
+  const [first, second] = await dealTable('10 6 10 7 10 9 K', ['test-a', 'test-b'])
   first.send('LEAVE_ROOM')
   await first.wait('LEFT_ROOM')
+  expect(await hub?.player('test-a')).toMatchObject({ balance: 990, stats: { totalGames: 1, losses: 1 } })
   await createRoom(first)
-  expect(first.messages.at(-1)?.room?.players[0].balance).toBe(1000)
+  expect(first.messages.at(-1)?.room?.players[0].balance).toBe(990)
+  expect((await second.room('YOUR_TURN')).currentPlayerId).toBe('test-b')
+})
+
+test('ROOM-17 莊家翻牌到結算之間不能加入，結果只含本局玩家', async () => {
+  const player = await deal('10 8 10 9')
+  const roomId = player.messages.find((m) => m.type === 'ROOM_CREATED')?.room?.id
+  player.send('STAND')
+  await player.wait('DEALER_TURN')
+  const late = await Player.login('test-late')
+  late.send('JOIN_ROOM', { roomId })
+  expect(errors(await late.flush())).toEqual(['Game in progress'])
+  const { results } = await player.wait('GAME_RESULT')
+  expect(results?.map((r) => r.playerId)).toEqual(['test-a'])
+})
+
+test('ROOM-18 房間設定必須是合理的整數範圍', async () => {
+  hub = await startHub()
+  const player = await Player.login('test-a')
+  for (const settings of [{ minBet: -100 }, { minBet: 0 }, { minBet: 1.5 }, { maxPlayers: 6 }, { minBet: 100, maxBet: 50 }, { numDecks: 9 }, { maxBet: '500' }]) {
+    player.send('CREATE_ROOM', { settings })
+  }
+  expect(errors(await player.flush())).toEqual(Array(7).fill('Invalid room settings'))
+  player.send('CREATE_ROOM', { settings: { minBet: 25, maxBet: 250, maxPlayers: 3, numDecks: 6 } })
+  expect((await player.room('ROOM_CREATED')).settings).toEqual({ minBet: 25, maxBet: 250, maxPlayers: 3, numDecks: 6 })
+})
+
+test('ROOM-19 餘額不足最低注的玩家本局觀戰，其餘照常開局；可重領籌碼', async () => {
+  hub = await startHub('10 8 10 9')
+  await hub.setPlayer('test-a', { name: 'test-a', balance: 5 })
+  const broke = await Player.login('test-a')
+  const host = await Player.login('test-b')
+  await join(broke, await createRoom(host))
+  host.send('START_BETTING')
+  const betting = await host.room('BETTING_STARTED')
+  expect(betting.players.find((p) => p.id === 'test-a')?.status).toBe('waiting')
+  host.send('PLACE_BET', { amount: 10 })
+  const dealt = await host.room('CARDS_DEALT')
+  expect(dealt.players.find((p) => p.id === 'test-a')?.hand).toEqual([])
+  host.send('STAND')
+  expect((await host.wait('GAME_RESULT')).results?.map((r) => r.playerId)).toEqual(['test-b'])
+
+  host.send('REBUY')
+  broke.send('REBUY')
+  expect(errors(await host.flush())).toEqual(['Balance is enough to play'])
+  expect((await broke.room('BALANCE_UPDATED')).players.find((p) => p.id === 'test-a')?.balance).toBe(1000)
+  expect(await hub.player('test-a')).toMatchObject({ balance: 1000, stats: { rebuys: 1 } })
+})
+
+test('ROOM-20 全桌都付不起最低注時不能開始下注', async () => {
+  hub = await startHub()
+  await hub.setPlayer('test-a', { name: 'test-a', balance: 5 })
+  const broke = await Player.login('test-a')
+  await createRoom(broke)
+  broke.send('START_BETTING')
+  expect(errors(await broke.flush())).toEqual(['No player can cover the minimum bet'])
 })
 
 test('ROOM-09 已停牌的玩家離開，輪次留在目前的玩家', async () => {
