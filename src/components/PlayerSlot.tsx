@@ -80,19 +80,22 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
       }`}
     >
       {/* Header */}
-      <div className="flex justify-between items-center mb-3">
-        <div className="flex items-center gap-2">
-          <span className={`font-bold ${player.isMe ? 'text-amber-400' : 'text-white'}`}>
+      <div className="flex justify-between items-center gap-2 mb-3">
+        <div className="flex items-center gap-1 min-w-0">
+          <span
+            className={`font-bold truncate ${player.isMe ? 'text-amber-400' : 'text-white'}`}
+            title={player.name}
+          >
             {player.name}
-            {player.isMe && <span className="text-xs ml-1">(你)</span>}
           </span>
+          {player.isMe && <span className="text-xs text-amber-400 shrink-0">(你)</span>}
           {isCurrentPlayer && (
-            <span className="text-xs px-2 py-0.5 bg-green-500/20 text-green-400 rounded">
+            <span className="text-xs px-2 py-0.5 ml-1 bg-green-500/20 text-green-400 rounded shrink-0 whitespace-nowrap">
               回合
             </span>
           )}
         </div>
-        <span className="text-amber-400 font-bold text-sm">
+        <span className="text-amber-400 font-bold text-sm shrink-0">
           ${player.balance.toLocaleString()}
         </span>
       </div>
