@@ -164,6 +164,14 @@ Game Hub 不再保留座位時，畫面重連後 SHALL 回到大廳。
 - **WHEN** 390 寬、輪到名字很長的玩家（`test-bot-with-long-name`）
 - **THEN** 標題只截斷名字，「的回合」完整顯示在畫面內（`src/pages/GamePage.tsx:93`、`tests/screens.spec.ts:79`）
 
+#### Scenario: 手機結算時他人列的長名字（SCREEN-390）
+- **WHEN** 390 寬結算、同桌玩家名字很長
+- **THEN** 他人列寬度上限 9rem、名字截斷，畫面沒有水平捲動（`src/components/PlayerSlot.tsx:74`）
+
+#### Scenario: 對照目標稿的比對截圖（PIXEL-1440、PIXEL-390）
+- **WHEN** 以 `PIXEL_MATCH=1` 執行 `tests/pixel-match.spec.ts`
+- **THEN** 1440 與 390 各產出大廳、對局、結算的 viewport 截圖到 `docs/pixel-match/actual/`，與 `docs/pixel-match/targets/` 的差異記在 `docs/pixel-match/README.md`
+
 ### Requirement: 牌局中不能重開
 後端 SHALL 只在等待或公布結果後接受開始下注；下注中與玩家回合中 SHALL 拒絕。
 
@@ -178,6 +186,7 @@ Game Hub 不再保留座位時，畫面重連後 SHALL 回到大廳。
 | ROOM-01～ROOM-20 | `tests/protocol.spec.ts` | 通過 |
 | UI-01、UI-02、UI-04、UI-05、UI-06 | `tests/ui.spec.ts` | 通過 |
 | SCREEN-1440、SCREEN-390 | `tests/screens.spec.ts` | 通過 |
+| PIXEL-1440、PIXEL-390 | `tests/pixel-match.spec.ts`、`docs/pixel-match/README.md` | 通過（需 `PIXEL_MATCH=1`） |
 
 讀碼得出、未實測：
 
