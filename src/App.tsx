@@ -37,6 +37,7 @@ function App() {
     hit,
     stand,
     double,
+    split,
     rebuy
   } = useWebSocket();
 
@@ -102,6 +103,7 @@ function App() {
           onHit={hit}
           onStand={stand}
           onDouble={double}
+          onSplit={split}
           onRebuy={rebuy}
           onLeaveRoom={leaveRoom}
         />

@@ -2,7 +2,7 @@
  * 座位卡：桌機為直式卡片；手機上自己的座位放大，其他玩家精簡成一列。
  */
 
-import type { Player, GameResult } from '../types';
+import type { Player, GameResult, Card } from '../types';
 import Hand from './Hand';
 
 interface PlayerSlotProps {
@@ -42,6 +42,44 @@ function money(amount: number): string {
   return `$${Math.abs(amount).toLocaleString()}`;
 }
 
+interface SeatHand {
+  cards: Card[];
+  value: number;
+}
+
+function SplitHands({ hands, activeHand, highlight, me }: {
+  hands: SeatHand[];
+  activeHand: number;
+  highlight: boolean;
+  me: boolean;
+}) {
+  return (
+    <div className={`flex flex-wrap justify-center gap-2 sm:flex-nowrap sm:gap-1 ${me ? '' : 'max-sm:ml-auto max-sm:flex-col max-sm:gap-1'}`}>
+      {hands.map((hand, index) => {
+        const active = highlight && index === activeHand;
+        return (
+          <div
+            key={index}
+            data-testid={`split-hand-${index}`}
+            data-active={active}
+            className={`flex flex-col items-center gap-0.5 rounded-lg min-w-0 px-0.5 pb-1 ring-2 ${active ? 'ring-green-400' : 'ring-transparent'}`}
+          >
+            <span className={`text-xs font-bold ${active ? 'text-green-300' : 'text-slate-300'}`}>第 {index + 1} 手</span>
+            <Hand
+              cards={hand.cards}
+              value={hand.value}
+              size={me ? 'seat' : 'compact'}
+              inlineOnMobile={!me}
+              dense
+              split
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function resultBadge(result: GameResult) {
   const tone = isWin(result.outcome)
     ? 'bg-green-600/30 text-green-300'
@@ -55,7 +93,9 @@ function resultBadge(result: GameResult) {
 export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSlotProps) {
   const me = !!player.isMe;
   const status = player.status === 'betting' && player.isReady ? STATUS.ready : STATUS[player.status];
-  const badge = result ? resultBadge(result) : status;
+  const split = player.splitHand ?? null;
+  const totalBet = player.bet + (split?.bet ?? 0);
+  const badge = result ? resultBadge(result) : split && player.status !== 'waiting' ? { text: '分牌', tone: 'bg-sky-500/20 text-sky-200' } : status;
 
   const frame = isCurrentPlayer
     ? 'border-green-400 current-player-glow'
@@ -100,14 +140,26 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
             <span className={`text-amber-400 font-bold tabular-nums ${me ? '' : 'max-sm:text-sm'} ${dense ? 'sm:text-base' : 'sm:text-lg'}`}>${player.balance.toLocaleString()}</span>
           </div>
 
-          {player.bet > 0 && (
+          {totalBet > 0 && (
             <p className={`${me ? '' : 'max-sm:col-start-2'} rounded-md sm:bg-white/10 ${dense ? 'sm:py-0.5' : 'sm:py-1'} text-center ${me ? 'text-sm' : 'text-xs sm:text-sm'} sm:text-base text-slate-200 whitespace-nowrap max-sm:text-left tabular-nums`}>
-              下注 ${player.bet}
+              下注 ${totalBet}
             </p>
           )}
         </div>
 
-        {player.hand?.length > 0 && (
+        {split && (
+          <SplitHands
+            hands={[
+              { cards: player.hand, value: player.handValue },
+              { cards: split.hand, value: split.handValue }
+            ]}
+            activeHand={player.activeHand ?? 0}
+            highlight={isCurrentPlayer}
+            me={me}
+          />
+        )}
+
+        {!split && player.hand?.length > 0 && (
           <Hand
             cards={player.hand}
             value={player.handValue}
@@ -122,7 +174,7 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
         {badge && (
           <p
             className={`${badgeClass} ${
-              me ? (result || player.status === 'playing' ? 'max-sm:hidden' : '') : 'max-sm:ml-auto max-sm:shrink-0'
+              me ? (!split && (result || player.status === 'playing') ? 'max-sm:hidden' : '') : 'max-sm:ml-auto max-sm:shrink-0'
             }`}
           >
             {badge.text}
@@ -130,13 +182,13 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
         )}
       </article>
 
-      {player.bet > 0 && (
+      {totalBet > 0 && (
         <span
           className={`hidden sm:flex absolute top-full left-1/2 -translate-x-1/2 rounded-full items-center justify-center font-bold text-white ${dense ? 'mt-1 w-11 h-11 text-xs border-[3px]' : 'mt-1.5 w-14 h-14 text-sm border-4'} border-dashed border-white/80 shadow-lg shadow-black/50 bg-amber-600 data-[win=true]:bg-green-600`}
           data-win={isWin(result?.outcome)}
           aria-hidden="true"
         >
-          ${player.bet}
+          ${totalBet}
         </span>
       )}
     </div>

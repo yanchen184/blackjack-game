@@ -18,6 +18,7 @@ interface GamePageProps {
   onHit: () => void;
   onStand: () => void;
   onDouble: () => void;
+  onSplit: () => void;
   onRebuy: () => void;
   onLeaveRoom: () => void;
 }
@@ -68,6 +69,7 @@ export default function GamePage({
   onHit,
   onStand,
   onDouble,
+  onSplit,
   onRebuy,
   onLeaveRoom
 }: GamePageProps) {
@@ -75,11 +77,16 @@ export default function GamePage({
   const me = room.players.find(p => p.id === player.id);
   const balance = me?.balance ?? player.balance;
   const isMyTurn = room.currentPlayerId === player.id;
-  const canDouble = !!me && me.hand.length === 2 && me.bet * 2 <= me.balance;
+  const split = me?.splitHand ?? null;
+  const hand = me && split && me.activeHand === 1 ? split : me;
+  const totalBet = (me?.bet ?? 0) + (split?.bet ?? 0);
+  const canDouble = !!me && !!hand && hand.hand.length === 2 && totalBet + hand.bet <= me.balance;
+  const canSplit = !!me && !split && me.hand.length === 2 && me.hand[0].value === me.hand[1].value && me.bet * 2 <= me.balance;
   const broke = balance < room.settings.minBet;
   const currentName = room.players[room.currentPlayerIndex]?.name;
   const isResult = room.phase === 'result';
-  const myActions = room.phase === 'playing' && isMyTurn && me?.status === 'playing';
+  const myActions = room.phase === 'playing' && isMyTurn && hand?.status === 'playing';
+  const actionCount = 2 + (canDouble ? 1 : 0) + (canSplit ? 1 : 0);
   const emptySeats = Math.max(0, room.settings.maxPlayers - room.players.length);
 
   const phaseText = (() => {
@@ -243,7 +250,7 @@ export default function GamePage({
           {room.phase === 'dealing' && <Notice>發牌中…</Notice>}
 
           {myActions && (
-            <div className={`grid ${canDouble ? 'grid-cols-3' : 'grid-cols-2'} sm:flex sm:justify-center gap-2 sm:gap-6`}>
+            <div className={`grid ${actionCount === 4 ? 'grid-cols-2' : actionCount === 3 ? 'grid-cols-3' : 'grid-cols-2'} sm:flex sm:justify-center gap-2 sm:gap-6`}>
               <button
                 onClick={onHit}
                 disabled={!connected}
@@ -265,6 +272,15 @@ export default function GamePage({
                   className={`${ACTION_BUTTON} bg-purple-600 hover:bg-purple-500 text-white shadow-purple-500/25`}
                 >
                   加倍
+                </button>
+              )}
+              {canSplit && (
+                <button
+                  onClick={onSplit}
+                  disabled={!connected}
+                  className={`${ACTION_BUTTON} bg-sky-600 hover:bg-sky-500 text-white shadow-sky-500/25`}
+                >
+                  分牌
                 </button>
               )}
             </div>
@@ -290,6 +306,11 @@ export default function GamePage({
                       <li key={result.playerId} className={`px-4 py-0.5 leading-7 sm:py-0 tabular-nums text-lg font-bold sm:text-2xl sm:leading-8 ${outcomeTone(result.outcome)}`}>
                         {result.playerName}: {OUTCOME_TEXT[result.outcome] ?? result.outcome}
                         {result.payout !== 0 && ` (${result.payout > 0 ? '+' : '-'}$${Math.abs(result.payout)})`}
+                        {result.hands && (
+                          <span className="block text-sm sm:text-base font-semibold text-slate-300">
+                            {result.hands.map((h, i) => `第 ${i + 1} 手 ${h.handValue > 21 ? '爆牌' : h.handValue} ${OUTCOME_TEXT[h.outcome] ?? h.outcome}`).join(' · ')}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>

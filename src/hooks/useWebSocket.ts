@@ -33,6 +33,7 @@ interface UseWebSocketReturn {
   hit: () => void;
   stand: () => void;
   double: () => void;
+  split: () => void;
   /** 餘額不足最低注時把籌碼補回起始值。 */
   rebuy: () => void;
 }
@@ -160,6 +161,10 @@ export function useWebSocket(): UseWebSocketReturn {
                   setDealerCards([]);
                 }
               }
+              break;
+
+            case 'PLAYER_SPLIT':
+              if (msg.room) applyRoom(msg.room);
               break;
 
             case 'PLAYER_HIT':
@@ -310,6 +315,10 @@ export function useWebSocket(): UseWebSocketReturn {
     send({ type: 'DOUBLE' });
   }, [send]);
 
+  const split = useCallback(() => {
+    send({ type: 'SPLIT' });
+  }, [send]);
+
   const rebuy = useCallback(() => {
     send({ type: 'REBUY' });
   }, [send]);
@@ -335,6 +344,7 @@ export function useWebSocket(): UseWebSocketReturn {
     hit,
     stand,
     double,
+    split,
     rebuy
   };
 }

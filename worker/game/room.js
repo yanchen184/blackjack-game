@@ -113,7 +113,9 @@ function addPlayer(room, player) {
     hand: [],
     handValue: 0,
     status: PLAYER_STATUS.WAITING,
-    isReady: false
+    isReady: false,
+    splitHand: null,
+    activeHand: 0
   });
 
   return room;
@@ -175,6 +177,8 @@ function startBetting(room) {
     player.handValue = 0;
     player.status = player.balance >= room.settings.minBet ? PLAYER_STATUS.BETTING : PLAYER_STATUS.WAITING;
     player.isReady = false;
+    player.splitHand = null;
+    player.activeHand = 0;
   }
 
   // Reset dealer
@@ -244,6 +248,50 @@ function rejoinBetting(room, playerId) {
 
 const inHand = (player) => player.bet > 0 && player.hand.length > 0;
 
+/** 玩家的手牌：第一手存在玩家本身，分牌後的第二手存在 splitHand。 */
+const handsOf = (player) => (player.splitHand ? [player, player.splitHand] : [player]);
+
+/** 這一局押在桌上的總注額。 */
+const totalBet = (player) => handsOf(player).reduce((sum, h) => sum + h.bet, 0);
+
+const canAct = (player) => handsOf(player).some(h => h.status === PLAYER_STATUS.PLAYING);
+
+/** 目前輪到的那一手。 */
+const activeHandOf = (player) => (player.activeHand === 1 && player.splitHand ? player.splitHand : player);
+
+const isPair = (hand) => hand.length === 2 && hand[0].value === hand[1].value;
+
+function drawInto(room, hand) {
+  const card = deck.drawCard(room.deck);
+  hand.hand.push(card);
+  hand.handValue = deck.calculateHandValue(hand.hand);
+  return card;
+}
+
+/** 這一手結束後：分牌的第二手還沒打就換它，否則換下一位玩家。 */
+function finishHand(room, player) {
+  if (player.activeHand === 0 && player.splitHand?.status === PLAYER_STATUS.PLAYING) {
+    player.activeHand = 1;
+    return;
+  }
+  moveToNextPlayer(room);
+}
+
+/** 輪到行動的玩家才能出手；回傳玩家與目前那一手。 */
+function actingHand(room, playerId) {
+  if (room.phase !== PHASE.PLAYING) {
+    throw new Error('Not in playing phase');
+  }
+  const player = room.players.find(p => p.id === playerId);
+  if (!player) {
+    throw new Error('Player not in room');
+  }
+  if (room.players[room.currentPlayerIndex].id !== playerId) {
+    throw new Error('Not your turn');
+  }
+  return { player, hand: activeHandOf(player) };
+}
+
 /**
  * A player leaving mid-round loses the bet. Returns the result to record, or null.
  */
@@ -252,15 +300,16 @@ function forfeitBet(room, playerId) {
   const roundLive = room.phase === PHASE.PLAYING || room.phase === PHASE.DEALER
     || (room.phase === PHASE.RESULT && room.settling);
   if (!player || !roundLive || !inHand(player)) return null;
+  const stake = totalBet(player);
   const result = {
     playerId: player.id,
     playerName: player.name,
-    bet: player.bet,
+    bet: stake,
     handValue: player.handValue,
-    payout: -player.bet,
+    payout: -stake,
     outcome: 'lose'
   };
-  player.balance -= player.bet;
+  player.balance -= stake;
   return { result, balance: player.balance };
 }
 
@@ -311,108 +360,96 @@ function dealInitialCards(room, shuffle = deck.shuffleDeck) {
 }
 
 /**
- * Player hits (takes a card)
+ * Player hits (takes a card) on the active hand
  */
 function playerHit(room, playerId) {
-  if (room.phase !== PHASE.PLAYING) {
-    throw new Error('Not in playing phase');
-  }
+  const { player, hand } = actingHand(room, playerId);
 
-  const player = room.players.find(p => p.id === playerId);
-  if (!player) {
-    throw new Error('Player not in room');
-  }
-
-  if (room.players[room.currentPlayerIndex].id !== playerId) {
-    throw new Error('Not your turn');
-  }
-
-  if (player.status !== PLAYER_STATUS.PLAYING) {
+  if (hand.status !== PLAYER_STATUS.PLAYING) {
     throw new Error('Cannot hit');
   }
 
-  // Draw a card
-  const card = deck.drawCard(room.deck);
-  player.hand.push(card);
-  player.handValue = deck.calculateHandValue(player.hand);
+  const card = drawInto(room, hand);
 
-  if (deck.isBusted(player.hand)) {
-    player.status = PLAYER_STATUS.BUST;
-    moveToNextPlayer(room);
-  } else if (player.handValue === 21) {
-    player.status = PLAYER_STATUS.STAND;
-    moveToNextPlayer(room);
+  if (hand.handValue > 21) {
+    hand.status = PLAYER_STATUS.BUST;
+    finishHand(room, player);
+  } else if (hand.handValue === 21) {
+    hand.status = PLAYER_STATUS.STAND;
+    finishHand(room, player);
   }
 
   return { room, card };
 }
 
 /**
- * Player stands (stops taking cards)
+ * Player stands on the active hand
  */
 function playerStand(room, playerId) {
-  if (room.phase !== PHASE.PLAYING) {
-    throw new Error('Not in playing phase');
-  }
+  const { player, hand } = actingHand(room, playerId);
 
-  const player = room.players.find(p => p.id === playerId);
-  if (!player) {
-    throw new Error('Player not in room');
-  }
-
-  if (room.players[room.currentPlayerIndex].id !== playerId) {
-    throw new Error('Not your turn');
-  }
-
-  player.status = PLAYER_STATUS.STAND;
-  moveToNextPlayer(room);
+  hand.status = PLAYER_STATUS.STAND;
+  finishHand(room, player);
 
   return room;
 }
 
 /**
- * Player doubles (double bet, take one card, then stand)
+ * Player doubles the active hand (double its bet, take one card, then stand)
  */
 function playerDouble(room, playerId) {
-  if (room.phase !== PHASE.PLAYING) {
-    throw new Error('Not in playing phase');
-  }
+  const { player, hand } = actingHand(room, playerId);
 
-  const player = room.players.find(p => p.id === playerId);
-  if (!player) {
-    throw new Error('Player not in room');
-  }
-
-  if (room.players[room.currentPlayerIndex].id !== playerId) {
-    throw new Error('Not your turn');
-  }
-
-  if (player.hand.length !== 2) {
+  if (hand.hand.length !== 2) {
     throw new Error('Can only double on first two cards');
   }
 
-  if (player.bet * 2 > player.balance) {
+  if (totalBet(player) + hand.bet > player.balance) {
     throw new Error('Insufficient balance to double');
   }
 
-  // Double the bet
-  player.bet *= 2;
-
-  // Draw one card
-  const card = deck.drawCard(room.deck);
-  player.hand.push(card);
-  player.handValue = deck.calculateHandValue(player.hand);
-
-  // Set status
-  if (deck.isBusted(player.hand)) {
-    player.status = PLAYER_STATUS.BUST;
-  } else {
-    player.status = PLAYER_STATUS.DOUBLED;
-  }
-
-  moveToNextPlayer(room);
+  hand.bet *= 2;
+  const card = drawInto(room, hand);
+  hand.status = hand.handValue > 21 ? PLAYER_STATUS.BUST : PLAYER_STATUS.DOUBLED;
+  finishHand(room, player);
 
   return { room, card };
+}
+
+/**
+ * Player splits a pair of equal-value cards into two hands, once per round.
+ * Each hand gets one more card; split aces get one card each and stand.
+ * A two-card 21 after a split counts as 21, not blackjack.
+ */
+function playerSplit(room, playerId) {
+  const { player } = actingHand(room, playerId);
+
+  if (player.splitHand) {
+    throw new Error('Already split');
+  }
+
+  if (player.status !== PLAYER_STATUS.PLAYING || !isPair(player.hand)) {
+    throw new Error('Can only split a pair');
+  }
+
+  if (player.bet * 2 > player.balance) {
+    throw new Error('Insufficient balance to split');
+  }
+
+  const [first, second] = player.hand;
+  player.hand = [first];
+  player.splitHand = { bet: player.bet, hand: [second], handValue: 0, status: PLAYER_STATUS.PLAYING };
+  const cards = [drawInto(room, player), drawInto(room, player.splitHand)];
+
+  const aces = first.rank === 'A';
+  for (const hand of handsOf(player)) {
+    if (aces || hand.handValue === 21) hand.status = PLAYER_STATUS.STAND;
+  }
+
+  player.activeHand = 0;
+  if (player.status !== PLAYER_STATUS.PLAYING) finishHand(room, player);
+
+  return { room, cards };
 }
 
 /**
@@ -424,7 +461,8 @@ function moveToNextPlayer(room) {
   // Skip players who can't play
   while (room.currentPlayerIndex < room.players.length) {
     const player = room.players[room.currentPlayerIndex];
-    if (player.status === PLAYER_STATUS.PLAYING) {
+    if (canAct(player)) {
+      player.activeHand = player.status === PLAYER_STATUS.PLAYING ? 0 : 1;
       break;
     }
     room.currentPlayerIndex++;
@@ -448,8 +486,8 @@ function dealerPlay(room) {
   const drawnCards = [];
 
   // Dealer draws only while a standing hand still needs to be beaten; hits 16 or less, stands on all 17s
-  const contested = room.players.some(p => inHand(p)
-    && (p.status === PLAYER_STATUS.STAND || p.status === PLAYER_STATUS.DOUBLED));
+  const contested = room.players.some(p => inHand(p) && handsOf(p)
+    .some(h => h.status === PLAYER_STATUS.STAND || h.status === PLAYER_STATUS.DOUBLED));
   while (contested && room.dealer.handValue < 17) {
     const card = deck.drawCard(room.deck);
     room.dealer.hand.push(card);
@@ -463,76 +501,57 @@ function dealerPlay(room) {
 }
 
 /**
- * Calculate results and update balances
+ * Settle one hand against the dealer. Returns { payout, outcome }.
+ */
+function settleHand(hand, dealer) {
+  if (hand.status === PLAYER_STATUS.BUST) return { payout: -hand.bet, outcome: 'bust' };
+  if (hand.status === PLAYER_STATUS.BLACKJACK) {
+    return dealer.blackjack
+      ? { payout: 0, outcome: 'push' }
+      : { payout: Math.floor(hand.bet * 1.5), outcome: 'blackjack' };
+  }
+  // Dealer blackjack beats every other hand
+  if (dealer.blackjack) return { payout: -hand.bet, outcome: 'lose' };
+  if (dealer.value > 21 || hand.handValue > dealer.value) return { payout: hand.bet, outcome: 'win' };
+  if (hand.handValue < dealer.value) return { payout: -hand.bet, outcome: 'lose' };
+  return { payout: 0, outcome: 'push' };
+}
+
+/** 分牌後兩手合併成一筆：兩手都爆牌記爆牌，其餘看淨輸贏。 */
+function combinedOutcome(hands) {
+  if (hands.every(h => h.outcome === 'bust')) return 'bust';
+  const net = hands.reduce((sum, h) => sum + h.payout, 0);
+  if (net > 0) return 'win';
+  if (net < 0) return 'lose';
+  return 'push';
+}
+
+/**
+ * Calculate results and update balances; one result per player.
+ * A split player's result also lists each hand under `hands`.
  */
 function calculateResults(room) {
   if (room.phase !== PHASE.RESULT) {
     throw new Error('Not in result phase');
   }
 
-  const dealerValue = room.dealer.handValue;
-  const dealerBusted = dealerValue > 21;
-  const dealerBlackjack = deck.isBlackjack(room.dealer.hand);
-
+  const dealer = { value: room.dealer.handValue, blackjack: deck.isBlackjack(room.dealer.hand) };
   const results = [];
 
   for (const player of room.players) {
     if (!inHand(player)) continue;
-    let result = {
+    const hands = handsOf(player).map(h => ({ bet: h.bet, handValue: h.handValue, ...settleHand(h, dealer) }));
+    const payout = hands.reduce((sum, h) => sum + h.payout, 0);
+    const result = {
       playerId: player.id,
       playerName: player.name,
-      bet: player.bet,
+      bet: totalBet(player),
       handValue: player.handValue,
-      payout: 0,
-      outcome: ''
+      payout,
+      outcome: player.splitHand ? combinedOutcome(hands) : hands[0].outcome
     };
-
-    // Player busted - loses bet
-    if (player.status === PLAYER_STATUS.BUST) {
-      result.payout = -player.bet;
-      result.outcome = 'bust';
-      player.balance -= player.bet;
-    }
-    // Player has blackjack
-    else if (player.status === PLAYER_STATUS.BLACKJACK) {
-      if (dealerBlackjack) {
-        // Push - return bet
-        result.payout = 0;
-        result.outcome = 'push';
-      } else {
-        // Blackjack pays 3:2
-        result.payout = Math.floor(player.bet * 1.5);
-        result.outcome = 'blackjack';
-        player.balance += result.payout;
-      }
-    }
-    // Dealer blackjack beats every other hand
-    else if (dealerBlackjack) {
-      result.payout = -player.bet;
-      result.outcome = 'lose';
-      player.balance -= player.bet;
-    }
-    // Dealer busted - player wins
-    else if (dealerBusted) {
-      result.payout = player.bet;
-      result.outcome = 'win';
-      player.balance += player.bet;
-    }
-    // Compare values
-    else if (player.handValue > dealerValue) {
-      result.payout = player.bet;
-      result.outcome = 'win';
-      player.balance += player.bet;
-    } else if (player.handValue < dealerValue) {
-      result.payout = -player.bet;
-      result.outcome = 'lose';
-      player.balance -= player.bet;
-    } else {
-      // Push
-      result.payout = 0;
-      result.outcome = 'push';
-    }
-
+    if (player.splitHand) result.hands = hands;
+    player.balance += payout;
     results.push(result);
   }
 
@@ -552,6 +571,8 @@ function resetForNextRound(room) {
     player.handValue = 0;
     player.status = PLAYER_STATUS.WAITING;
     player.isReady = false;
+    player.splitHand = null;
+    player.activeHand = 0;
   }
 
   room.dealer = {
@@ -588,6 +609,8 @@ function getRoomStateForClient(room, playerId = null) {
       handValue: p.handValue,
       status: p.status,
       isReady: p.isReady,
+      splitHand: p.splitHand,
+      activeHand: p.activeHand,
       isMe: p.id === playerId
     })),
     dealer: {
@@ -625,6 +648,7 @@ export {
   playerHit,
   playerStand,
   playerDouble,
+  playerSplit,
   dealerPlay,
   calculateResults,
   resetForNextRound,
