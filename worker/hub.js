@@ -10,7 +10,7 @@ import * as blackjack from './game/room.js';
 import { PlayerStore } from './players.js';
 import { fixedShuffle } from './test-deck.js';
 
-const VERSION = '4.0.0';
+const VERSION = '4.1.0';
 const DEFAULT_LOBBY_ORIGIN = 'https://game.yanchen.app';
 const DEFAULT_FIREBASE_PROJECT = 'game-hub-d2bbf';
 const DEFAULT_RECONNECT_TIMEOUT_MS = 30_000;
@@ -335,7 +335,7 @@ export class BlackjackHub extends DurableObject {
   }
 
   newSeat(playerId, info) {
-    return { id: playerId, name: info.playerName, balance: info.balance, bet: 0, hand: [], handValue: 0, status: 'waiting', isReady: false };
+    return { id: playerId, name: info.playerName, balance: info.balance, bet: 0, hand: [], handValue: 0, status: 'waiting', isReady: false, splitHand: null, activeHand: 0 };
   }
 
   handleMessage(ws, playerId, { type, data }) {
@@ -433,6 +433,19 @@ export class BlackjackHub extends DurableObject {
           const { room, card } = act(seat.room, playerId);
           this.broadcast(room.id, { type: type === 'HIT' ? 'PLAYER_HIT' : 'PLAYER_DOUBLE', playerId, card, room: blackjack.getRoomStateForClient(room) });
           this.afterAction(room, playerId, { notifySameActor: type === 'DOUBLE' });
+        } catch (error) {
+          fail(error.message);
+        }
+        return;
+      }
+
+      case 'SPLIT': {
+        const seat = this.seatFor(ws, playerId);
+        if (!seat) return;
+        try {
+          const { room, cards } = blackjack.playerSplit(seat.room, playerId);
+          this.broadcast(room.id, { type: 'PLAYER_SPLIT', playerId, cards, room: blackjack.getRoomStateForClient(room) });
+          this.afterAction(room, playerId, { notifySameActor: true });
         } catch (error) {
           fail(error.message);
         }

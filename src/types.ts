@@ -42,7 +42,18 @@ export interface Player {
   handValue: number;
   status: PlayerStatus;
   isReady: boolean;
+  /** 分牌後的第二手；第一手仍是 hand／bet／status。 */
+  splitHand?: SplitHand | null;
+  /** 目前輪到的手：0 = 第一手，1 = 分牌後的第二手。 */
+  activeHand?: 0 | 1;
   isMe?: boolean;
+}
+
+export interface SplitHand {
+  bet: number;
+  hand: Card[];
+  handValue: number;
+  status: PlayerStatus;
 }
 
 // Dealer
@@ -103,13 +114,26 @@ export interface PlayerData {
 }
 
 // Game result
-export interface GameResult {
-  playerId: string;
-  playerName: string;
+export type Outcome = 'win' | 'lose' | 'push' | 'blackjack' | 'bust';
+
+export interface HandResult {
   bet: number;
   handValue: number;
   payout: number;
-  outcome: 'win' | 'lose' | 'push' | 'blackjack' | 'bust';
+  outcome: Outcome;
+}
+
+export interface GameResult {
+  playerId: string;
+  playerName: string;
+  /** 分牌時為兩手合計。 */
+  bet: number;
+  handValue: number;
+  /** 分牌時為兩手合計。 */
+  payout: number;
+  outcome: Outcome;
+  /** 只有分牌的玩家才有，依手牌順序。 */
+  hands?: HandResult[];
 }
 
 // WebSocket message types
@@ -144,6 +168,8 @@ export type WSMessageType =
   | 'PLAYER_STAND'
   | 'DOUBLE'
   | 'PLAYER_DOUBLE'
+  | 'SPLIT'
+  | 'PLAYER_SPLIT'
   // Dealer & results
   | 'DEALER_TURN'
   | 'GAME_RESULT'

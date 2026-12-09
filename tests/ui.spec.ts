@@ -107,3 +107,22 @@ async function playToStandInRoom(page: Page): Promise<void> {
   await page.getByRole('button', { name: '下注 $10' }).click()
   await page.getByRole('button', { name: '停牌' }).click()
 }
+
+for (const view of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 390, height: 844 }]) {
+  test(`UI-07 分牌：兩手各自要牌、停牌並分開結算（${view.name}）`, async ({ page }) => {
+    await page.setViewportSize({ width: view.width, height: view.height })
+    await enterLobby(page, '8 8 10 7 3 10 K')
+    await page.getByRole('button', { name: '+ 建立房間' }).click()
+    await page.getByRole('button', { name: '開始遊戲' }).click()
+    await page.getByRole('button', { name: '下注 $10' }).click()
+    await page.getByRole('button', { name: '分牌' }).click()
+    await expect(page.getByTestId('split-hand-0')).toHaveAttribute('data-active', 'true')
+    await page.screenshot({ path: `${SHOTS}/split-${view.name}.png` })
+    await page.getByRole('button', { name: '加倍' }).click()
+    await expect(page.getByTestId('split-hand-1')).toHaveAttribute('data-active', 'true')
+    await page.getByRole('button', { name: '停牌' }).click()
+    await expect(page.getByText('第 1 手 21 贏', { exact: false })).toBeVisible()
+    await expect(page.getByText('$1,030').first()).toBeVisible()
+    await page.screenshot({ path: `${SHOTS}/split-result-${view.name}.png` })
+  })
+}

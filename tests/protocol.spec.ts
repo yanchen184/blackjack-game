@@ -127,6 +127,72 @@ test('RULE-13 補牌後或餘額不足時不能加倍', async () => {
   expect(errors(await poor.flush())).toEqual(['Insufficient balance to double'])
 })
 
+// 分牌：第一手先補一張、第二手再補一張，之後依序補牌。
+test('RULE-20 分牌後兩手各自行動與結算，分牌後可加倍', async () => {
+  const player = await deal('8 8 10 7 3 10 K')
+  player.send('SPLIT')
+  const split = await player.wait('PLAYER_SPLIT')
+  const me = split.room?.players[0]
+  expect(me?.hand.map((c) => c.rank)).toEqual(['8', '3'])
+  expect(me?.splitHand?.hand.map((c) => c.rank)).toEqual(['8', '10'])
+  expect(me?.activeHand).toBe(0)
+
+  player.send('DOUBLE')
+  const doubled = await player.wait('PLAYER_DOUBLE')
+  expect(doubled.room?.players[0].activeHand).toBe(1)
+  player.send('STAND')
+
+  const { results, room } = await player.wait('GAME_RESULT')
+  expect(results?.[0]).toMatchObject({ outcome: 'win', bet: 30, payout: 30 })
+  expect(results?.[0].hands).toEqual([
+    { bet: 20, handValue: 21, payout: 20, outcome: 'win' },
+    { bet: 10, handValue: 18, payout: 10, outcome: 'win' },
+  ])
+  expect(room?.players[0].balance).toBe(1030)
+})
+
+test('RULE-21 分 A 各補一張即停牌，分牌後兩張 21 只算 21 點、賠 1 倍', async () => {
+  const player = await deal('A A 10 7 K 5')
+  player.send('SPLIT')
+  const { results, room } = await player.wait('GAME_RESULT')
+  expect(results?.[0]).toMatchObject({ outcome: 'push', bet: 20, payout: 0 })
+  expect(results?.[0].hands).toEqual([
+    { bet: 10, handValue: 21, payout: 10, outcome: 'win' },
+    { bet: 10, handValue: 16, payout: -10, outcome: 'lose' },
+  ])
+  expect(room?.dealer.handValue).toBe(17)
+  expect(room?.players[0].balance).toBe(1000)
+})
+
+test('RULE-22 同為 10 點的不同牌可以分牌', async () => {
+  const player = await deal('K 10 10 7 A 9')
+  player.send('SPLIT')
+  const split = await player.wait('PLAYER_SPLIT')
+  // 第一手 K+A 補到 21 自動停牌，輪到第二手。
+  expect(split.room?.players[0].activeHand).toBe(1)
+  player.send('STAND')
+  const { results } = await player.wait('GAME_RESULT')
+  expect(results?.[0]).toMatchObject({ outcome: 'win', payout: 20 })
+})
+
+test('RULE-23 不是對子、已分過或餘額不足時不能分牌', async () => {
+  const pair = await deal('8 9 10 7')
+  pair.send('SPLIT')
+  expect(errors(await pair.flush())).toEqual(['Can only split a pair'])
+  await hub?.stop()
+
+  const twice = await deal('8 8 10 7 8 2')
+  twice.send('SPLIT')
+  await twice.wait('PLAYER_SPLIT')
+  twice.send('SPLIT')
+  expect(errors(await twice.flush())).toEqual(['Already split'])
+  await hub?.stop()
+
+  const poor = await deal('8 8 10 7', 10, 15)
+  poor.send('SPLIT')
+  expect(errors(await poor.flush())).toEqual(['Insufficient balance to split'])
+})
+
 test('ROOM-01 只有房主能開始，下注須在限額與餘額內', async () => {
   hub = await startHub()
   await hub.setPlayer('test-a', { name: 'test-a', balance: 100 })
@@ -361,6 +427,15 @@ test('ROOM-16 牌局中離開即放棄本局下注，記一場輸', async () => 
   await createRoom(first)
   expect(first.messages.at(-1)?.room?.players[0].balance).toBe(990)
   expect((await second.room('YOUR_TURN')).currentPlayerId).toBe('test-b')
+})
+
+test('ROOM-21 分牌後離開，兩手下注都算放棄', async () => {
+  const [first] = await dealTable('8 8 10 7 3 10 K', ['test-a'])
+  first.send('SPLIT')
+  await first.wait('PLAYER_SPLIT')
+  first.send('LEAVE_ROOM')
+  await first.wait('LEFT_ROOM')
+  expect(await hub?.player('test-a')).toMatchObject({ balance: 980, stats: { totalGames: 1, losses: 1 } })
 })
 
 test('ROOM-17 莊家翻牌到結算之間不能加入，結果只含本局玩家', async () => {

@@ -43,14 +43,34 @@ function isSoft(hand) {
 }
 
 /**
- * 基本策略（2 副牌、莊家軟 17 停、無分牌、無投降）。
- * 回傳 'hit' | 'stand' | 'double'；不能加倍時退回補牌，軟 18 退回停牌。
+ * 對子要不要分（2 副牌、莊家軟 17 停、可分後加倍、只分一次）。
  */
-export function basicStrategy(hand, upValue, canDouble) {
+function shouldSplit(pairValue, up) {
+  const between = (lo, hi) => up >= lo && up <= hi;
+  switch (pairValue) {
+    case 11:
+    case 8: return true;
+    case 9: return between(2, 6) || between(8, 9);
+    case 7: return between(2, 7);
+    case 6: return between(2, 6);
+    case 4: return between(5, 6);
+    case 3:
+    case 2: return between(2, 7);
+    default: return false;
+  }
+}
+
+/**
+ * 基本策略（2 副牌、莊家軟 17 停、可分牌一次、無投降）。
+ * 回傳 'hit' | 'stand' | 'double' | 'split'；不能加倍時退回補牌，軟 18 退回停牌。
+ */
+export function basicStrategy(hand, upValue, canDouble, canSplit = false) {
   const total = deck.calculateHandValue(hand);
-  const up = upValue === 11 ? 11 : upValue;
+  const up = upValue;
   const between = (lo, hi) => up >= lo && up <= hi;
   const double = (fallback) => (canDouble ? 'double' : fallback);
+
+  if (canSplit && shouldSplit(hand[0].value, up)) return 'split';
 
   if (isSoft(hand)) {
     if (total >= 19) return 'stand';
@@ -102,19 +122,26 @@ export function playRound(room, shuffle, strategies, bets) {
     const view = engine.getRoomStateForClient(room);
     if (view.dealer.hand[1] && !view.dealer.hand[1].hidden) leaks.push(room.roundNumber);
     const player = room.players[room.currentPlayerIndex];
-    const canDouble = player.hand.length === 2 && player.bet * 2 <= player.balance;
-    const choice = strategies[player.id](player.hand, room.dealer.hand[0].value, canDouble);
+    const hand = player.activeHand === 1 ? player.splitHand : player;
+    const totalBet = player.bet + (player.splitHand?.bet ?? 0);
+    const canDouble = hand.hand.length === 2 && totalBet + hand.bet <= player.balance;
+    const canSplit = !player.splitHand && player.hand.length === 2
+      && player.hand[0].value === player.hand[1].value && player.bet * 2 <= player.balance;
+    const choice = strategies[player.id](hand.hand, room.dealer.hand[0].value, canDouble, canSplit);
     decisions.push({ playerId: player.id, choice });
-    if (choice === 'double') engine.playerDouble(room, player.id);
+    if (choice === 'split') engine.playerSplit(room, player.id);
+    else if (choice === 'double') engine.playerDouble(room, player.id);
     else if (choice === 'hit') engine.playerHit(room, player.id);
     else engine.playerStand(room, player.id);
   }
 
-  const contested = room.players.some((p) => p.hand.length > 0
-    && (p.status === engine.PLAYER_STATUS.STAND || p.status === engine.PLAYER_STATUS.DOUBLED));
+  const handsOf = (p) => (p.splitHand ? [p, p.splitHand] : [p]);
+  const contested = room.players.some((p) => p.hand.length > 0 && handsOf(p).some((h) =>
+    h.status === engine.PLAYER_STATUS.STAND || h.status === engine.PLAYER_STATUS.DOUBLED));
+  const splitPlayers = new Set(room.players.filter((p) => p.splitHand).map((p) => p.id));
   engine.dealerPlay(room);
   const cardsInPlay = room.deck.length + room.dealer.hand.length
-    + room.players.reduce((sum, p) => sum + p.hand.length, 0);
+    + room.players.reduce((sum, p) => sum + handsOf(p).reduce((n, h) => n + h.hand.length, 0), 0);
   const results = engine.calculateResults(room);
   const dealer = { value: room.dealer.handValue, cards: room.dealer.hand.length };
 
@@ -123,6 +150,7 @@ export function playRound(room, shuffle, strategies, bets) {
       ...r,
       natural: room.players.find((p) => p.id === r.playerId).status === engine.PLAYER_STATUS.BLACKJACK,
       initialBet: initialBets.get(r.playerId),
+      split: splitPlayers.has(r.playerId),
       balanceDelta: room.players.find((p) => p.id === r.playerId).balance - before.get(r.playerId),
     })),
     decisions,
@@ -150,7 +178,7 @@ export function simulateTable(rounds, seed) {
 
   const perSeat = Object.fromEntries(seats.map(({ id }) => [id, { payout: 0, bet: 0 }]));
   const counts = { hands: 0, blackjack: 0, push: 0, contested: 0, dealerBust: 0 };
-  const choices = { hit: 0, stand: 0, double: 0 };
+  const choices = { hit: 0, stand: 0, double: 0, split: 0 };
   let handsWithDouble = 0;
 
   for (let i = 0; i < rounds; i++) {
@@ -175,7 +203,7 @@ export function simulateTable(rounds, seed) {
   const totalBet = Object.values(perSeat).reduce((s, v) => s + v.bet, 0);
   const seatEv = Object.fromEntries(Object.entries(perSeat).map(([id, v]) => [id, v.payout / v.bet]));
   const seatValues = Object.values(seatEv);
-  const decisionsTotal = choices.hit + choices.stand + choices.double;
+  const decisionsTotal = choices.hit + choices.stand + choices.double + choices.split;
 
   return {
     rounds,
@@ -187,10 +215,12 @@ export function simulateTable(rounds, seed) {
     pushRate: counts.push / counts.hands,
     dealerBustRate: counts.dealerBust / counts.contested,
     doubleRate: handsWithDouble / counts.hands,
+    splitRate: choices.split / counts.hands,
     decisionShare: {
       hit: choices.hit / decisionsTotal,
       stand: choices.stand / decisionsTotal,
       double: choices.double / decisionsTotal,
+      split: choices.split / decisionsTotal,
     },
   };
 }
@@ -237,8 +267,8 @@ export function* randomRounds(rounds, seed) {
   const random = seededRandom(seed);
   const shuffle = seededShuffle(random);
   const ids = ['p1', 'p2', 'p3'];
-  const pick = (hand, up, canDouble) => {
-    const options = canDouble ? ['hit', 'stand', 'double'] : ['hit', 'stand'];
+  const pick = (hand, up, canDouble, canSplit) => {
+    const options = ['hit', 'stand', ...(canDouble ? ['double'] : []), ...(canSplit ? ['split'] : [])];
     return options[Math.floor(random() * options.length)];
   };
   const strategies = Object.fromEntries(ids.map((id) => [id, pick]));
@@ -266,7 +296,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   console.log(`平手率               ${pct(table.pushRate)}`);
   console.log(`莊家爆牌率           ${pct(table.dealerBustRate)}`);
   console.log(`加倍比例             ${pct(table.doubleRate)}`);
-  console.log(`決策佔比             補牌 ${pct(table.decisionShare.hit)} / 停牌 ${pct(table.decisionShare.stand)} / 加倍 ${pct(table.decisionShare.double)}`);
+  console.log(`分牌比例             ${pct(table.splitRate)}`);
+  console.log(`決策佔比             補牌 ${pct(table.decisionShare.hit)} / 停牌 ${pct(table.decisionShare.stand)} / 加倍 ${pct(table.decisionShare.double)} / 分牌 ${pct(table.decisionShare.split)}`);
   console.log(`強 vs 弱 500 局領先  ${pct(duel.strongAheadRate)}（${duel.matches} 場，平手 ${pct(duel.tieRate)}）`);
   console.log(`強／弱每注期望值     ${pct(duel.strongEv)} / ${pct(duel.weakEv)}（差 ${pct(duel.strongEv - duel.weakEv)}）`);
 }
