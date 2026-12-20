@@ -19,6 +19,12 @@ interface UseWebSocketReturn {
   lastError: string | null;
   lastCard: Card | null;
   dealerCards: Card[];
+  /** 結算後伺服器自動回到等待的時間（本機時鐘 ms）；不在結算畫面時為 null。 */
+  nextRoundAt: number | null;
+  /** 斷線保留中的玩家 → 保留截止時間（本機時鐘 ms）。 */
+  disconnectedUntil: Record<string, number>;
+  /** 同桌事件提示，例如有人斷線逾時被移出。 */
+  notice: string | null;
   // Actions
   /** credentials 在每次連線（含重連）時呼叫，大廳票證只有 5 分鐘，所以每次都要新的。 */
   login: (player: PlayerData, credentials: Credentials) => void;
@@ -43,6 +49,17 @@ export type Credentials = () => Promise<LoginData | null>;
 
 const noCredentials: Credentials = async () => null;
 
+const NOTICE_MS = 6000;
+
+/** 依房間狀態的 reconnectMs 更新斷線截止時間；已在表內的沿用原截止時間，倒數才不會跳動。 */
+function nextDisconnected(prev: Record<string, number>, room: RoomState | null): Record<string, number> {
+  const now = Date.now();
+  const entries = (room?.players ?? [])
+    .filter(p => typeof p.reconnectMs === 'number')
+    .map(p => [p.id, prev[p.id] ?? now + (p.reconnectMs as number)] as const);
+  return Object.fromEntries(entries);
+}
+
 async function sendLogin(ws: WebSocket, credentials: Credentials): Promise<void> {
   const data = await credentials();
   if (data && ws.readyState === WebSocket.OPEN) {
@@ -66,6 +83,9 @@ export function useWebSocket(): UseWebSocketReturn {
   const [lastError, setLastError] = useState<string | null>(null);
   const [lastCard, setLastCard] = useState<Card | null>(null);
   const [dealerCards, setDealerCards] = useState<Card[]>([]);
+  const [nextRoundAt, setNextRoundAt] = useState<number | null>(null);
+  const [disconnectedUntil, setDisconnectedUntil] = useState<Record<string, number>>({});
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Connect on mount and reconnect after unexpected closes
   useEffect(() => {
@@ -99,6 +119,7 @@ export function useWebSocket(): UseWebSocketReturn {
       // 房內狀態帶有每位玩家的餘額，自己那一筆就是最新餘額
       const applyRoom = (next: RoomState | null) => {
         setRoom(next);
+        setDisconnectedUntil(prev => nextDisconnected(prev, next));
         const me = next?.players.find(p => p.id === playerRef.current?.id);
         if (me) setBalance(me.balance);
       };
@@ -120,6 +141,7 @@ export function useWebSocket(): UseWebSocketReturn {
               applyRoom(msg.room ?? null);
               if (!msg.room) {
                 setResults(null);
+                setNextRoundAt(null);
                 setLastCard(null);
                 setDealerCards([]);
               }
@@ -135,8 +157,9 @@ export function useWebSocket(): UseWebSocketReturn {
 
             case 'LEFT_ROOM':
               if (typeof msg.balance === 'number') setBalance(msg.balance);
-              setRoom(null);
+              applyRoom(null);
               setResults(null);
+              setNextRoundAt(null);
               setLastCard(null);
               setDealerCards([]);
               break;
@@ -157,10 +180,20 @@ export function useWebSocket(): UseWebSocketReturn {
                 applyRoom(msg.room);
                 if (msg.type === 'ROUND_RESET' || msg.type === 'BETTING_STARTED') {
                   setResults(null);
+                  setNextRoundAt(null);
                   setLastCard(null);
                   setDealerCards([]);
                 }
               }
+              if (msg.type === 'PLAYER_LEFT' && msg.reason === 'timeout') {
+                setNotice(`${msg.playerName ?? '一位玩家'} 斷線逾時，已移出牌桌`);
+                setTimeout(() => setNotice(null), NOTICE_MS);
+              }
+              break;
+
+            case 'PLAYER_DISCONNECTED':
+            case 'PLAYER_RECONNECTED':
+              if (msg.room) applyRoom(msg.room);
               break;
 
             case 'PLAYER_SPLIT':
@@ -180,7 +213,10 @@ export function useWebSocket(): UseWebSocketReturn {
 
             case 'GAME_RESULT':
               if (msg.room) applyRoom(msg.room);
-              if (msg.results) setResults(msg.results);
+              if (msg.results) {
+                setResults(msg.results);
+                setNextRoundAt(Date.now() + (msg.nextRoundInMs ?? 0));
+              }
               break;
 
             case 'BALANCE_UPDATED':
@@ -273,6 +309,8 @@ export function useWebSocket(): UseWebSocketReturn {
     setBalance(null);
     setRoom(null);
     setResults(null);
+    setNextRoundAt(null);
+    setDisconnectedUntil({});
     setLastCard(null);
     setDealerCards([]);
     // Hub 的連線一旦登入就綁定帳號，關掉後由 onclose 重連成未登入的新連線
@@ -333,6 +371,9 @@ export function useWebSocket(): UseWebSocketReturn {
     lastError,
     lastCard,
     dealerCards,
+    nextRoundAt,
+    disconnectedUntil,
+    notice,
     login,
     logout,
     createRoom,

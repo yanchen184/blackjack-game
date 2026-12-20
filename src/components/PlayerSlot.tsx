@@ -9,6 +9,8 @@ interface PlayerSlotProps {
   player: Player;
   isCurrentPlayer: boolean;
   result?: GameResult;
+  /** 斷線保留中的剩餘秒數；連線中為 null。 */
+  reconnectSeconds?: number | null;
 }
 
 const STATUS: Record<string, { text: string; tone: string }> = {
@@ -90,14 +92,20 @@ function resultBadge(result: GameResult) {
   return { text: `${RESULT_LABEL[result.outcome] ?? result.outcome}${payout}`, tone };
 }
 
-export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSlotProps) {
+export default function PlayerSlot({ player, isCurrentPlayer, result, reconnectSeconds = null }: PlayerSlotProps) {
   const me = !!player.isMe;
   const status = player.status === 'betting' && player.isReady ? STATUS.ready : STATUS[player.status];
   const split = player.splitHand ?? null;
   const totalBet = player.bet + (split?.bet ?? 0);
-  const badge = result ? resultBadge(result) : split && player.status !== 'waiting' ? { text: '分牌', tone: 'bg-sky-500/20 text-sky-200' } : status;
+  const offline = reconnectSeconds !== null;
+  const offlineBadge = offline
+    ? { text: `${isCurrentPlayer ? '等待重連' : '斷線中'} ${reconnectSeconds} 秒`, tone: 'bg-orange-500/25 text-orange-200 ring-1 ring-orange-400/60' }
+    : null;
+  const badge = offlineBadge ?? (result ? resultBadge(result) : split && player.status !== 'waiting' ? { text: '分牌', tone: 'bg-sky-500/20 text-sky-200' } : status);
 
-  const frame = isCurrentPlayer
+  const frame = offline
+    ? 'border-orange-400/80 border-dashed'
+    : isCurrentPlayer
     ? 'border-green-400 current-player-glow'
     : isWin(result?.outcome) && me
     ? 'border-green-500'
@@ -124,7 +132,7 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
       <article
         className={`w-full sm:flex-1 rounded-xl border-2 bg-[#05251a]/90 p-2.5 sm:px-3 flex gap-2 ${dense ? 'sm:pt-2 sm:pb-2 sm:gap-1' : 'sm:pt-2.5 sm:pb-3 sm:gap-1.5'} ${
           me ? 'flex-col' : 'max-sm:items-center max-sm:py-1 sm:flex-col'
-        } ${frame} ${flash}`}
+        } ${frame} ${offline ? 'opacity-80' : flash}`}
       >
         <div className={`flex min-w-0 gap-x-2 gap-y-1 ${me ? `flex-wrap items-center sm:flex-col sm:items-stretch ${dense ? meRow : ''}` : `${otherRow} sm:flex-col sm:items-stretch`}`}>
           <p className={`text-center font-bold text-white truncate max-sm:text-left ${me ? '' : 'max-sm:text-sm'} ${dense ? 'sm:text-lg' : 'sm:text-xl'}`} title={player.name}>
@@ -167,14 +175,15 @@ export default function PlayerSlot({ player, isCurrentPlayer, result }: PlayerSl
             inlineOnMobile={!me}
             dense={dense}
             className={me || dense ? '' : 'max-sm:ml-auto'}
-            aside={me && result && badge ? <p className={`${badgeClass} max-sm:rounded-full max-sm:px-6 max-sm:text-lg max-sm:py-0 max-sm:leading-7 max-sm:border-2 max-sm:border-green-500/60`}>{badge.text}</p> : undefined}
+            aside={me && result && badge && !offline ? <p className={`${badgeClass} max-sm:rounded-full max-sm:px-6 max-sm:text-lg max-sm:py-0 max-sm:leading-7 max-sm:border-2 max-sm:border-green-500/60`}>{badge.text}</p> : undefined}
           />
         )}
 
         {badge && (
           <p
+            data-testid={offline ? 'reconnect-badge' : undefined}
             className={`${badgeClass} ${
-              me ? (!split && (result || player.status === 'playing') ? 'max-sm:hidden' : '') : 'max-sm:ml-auto max-sm:shrink-0'
+              me && !offline ? (!split && (result || player.status === 'playing') ? 'max-sm:hidden' : '') : 'max-sm:ml-auto max-sm:shrink-0'
             }`}
           >
             {badge.text}

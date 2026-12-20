@@ -4,9 +4,9 @@
 
 | # | 優先 | 缺漏 | 條 | 證據 |
 |---|------|------|----|------|
-| 1 | P1 | 牌局中按「離開」沒有確認，誤按直接輸掉下注（分牌時兩手都輸） | 離開即放棄下注、ROOM-21 | `src/pages/GamePage.tsx:129-134` 直接呼叫 `onLeaveRoom` |
-| 2 | P1 | 結算 5 秒後結果直接消失、回到等待，沒有倒數，玩家來不及看清派彩 | ROOM-04 | `worker/hub.js:521` 5 秒後 `resetRound`；`src/hooks/useWebSocket.ts:155-161` 收到 `ROUND_RESET` 清掉 `results` |
-| 3 | P1 | 同桌玩家斷線時畫面沒有任何標示，大家只看到輪次卡住 | ROOM-13、ROOM-14 | `worker/hub.js:213` 送 `PLAYER_DISCONNECTED`；`src/hooks/useWebSocket.ts:112` 起的 switch 沒處理 |
+| 1 | P1 | 已修（UI-08）：牌局中按「離開」沒有確認，誤按直接輸掉下注（分牌時兩手都輸） | 離開即放棄下注、ROOM-21 | `src/pages/GamePage.tsx:129-134` 直接呼叫 `onLeaveRoom` |
+| 2 | P1 | 已修（UI-09，改為保留 8 秒並倒數）：結算 5 秒後結果直接消失、回到等待，沒有倒數，玩家來不及看清派彩 | ROOM-04 | `worker/hub.js:521` 5 秒後 `resetRound`；`src/hooks/useWebSocket.ts:155-161` 收到 `ROUND_RESET` 清掉 `results` |
+| 3 | P1 | 已修（UI-10）：同桌玩家斷線時畫面沒有任何標示，大家只看到輪次卡住 | ROOM-13、ROOM-14 | `worker/hub.js:213` 送 `PLAYER_DISCONNECTED`；`src/hooks/useWebSocket.ts:112` 起的 switch 沒處理 |
 | 4 | P2 | Blackjack（前兩張 21，賠 3:2）與一般補到 21 點都寫「21點」，看不出賠率差別 | RULE-01、RULE-16 | `src/components/PlayerSlot.tsx:21`、`:29`；`src/pages/GamePage.tsx:35` |
 | 5 | P2 | 莊家先看牌成立時直接跳到結算，畫面不說明「莊家 Blackjack」 | RULE-14、RULE-15 | `worker/game/room.js:347-348`；`src/pages/GamePage.tsx:305-308` 只列勝負 |
 | 6 | P2 | 莊家蓋牌期間不顯示明牌點數，玩家要自己算 | RULE-12 | `src/pages/GamePage.tsx:172` `hidden` 時 `value` 為 undefined；`current/desk-2-playing.png` |

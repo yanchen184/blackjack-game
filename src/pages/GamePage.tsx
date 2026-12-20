@@ -2,16 +2,22 @@
  * 牌桌：莊家、座位、下注與行動、結算。
  */
 
-import { useId, type ReactNode } from 'react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PlayerData, RoomState, GameResult } from '../types';
 import Hand from '../components/Hand';
 import PlayerSlot from '../components/PlayerSlot';
 import BetSelector from '../components/BetSelector';
+import LeaveConfirmDialog from '../components/LeaveConfirmDialog';
+import { secondsUntil, useNow } from '../hooks/useNow';
 
 interface GamePageProps {
   player: PlayerData;
   room: RoomState;
   results: GameResult[] | null;
+  /** 結算畫面自動回到等待的時間點（本機時間）。 */
+  nextRoundAt: number | null;
+  /** 斷線中玩家的保留期限（本機時間），以 playerId 為鍵。 */
+  disconnectedUntil: Record<string, number>;
   connected: boolean;
   onStartBetting: () => void;
   onPlaceBet: (amount: number) => void;
@@ -63,6 +69,8 @@ export default function GamePage({
   player,
   room,
   results,
+  nextRoundAt,
+  disconnectedUntil,
   connected,
   onStartBetting,
   onPlaceBet,
@@ -88,6 +96,30 @@ export default function GamePage({
   const myActions = room.phase === 'playing' && isMyTurn && hand?.status === 'playing';
   const actionCount = 2 + (canDouble ? 1 : 0) + (canSplit ? 1 : 0);
   const emptySeats = Math.max(0, room.settings.maxPlayers - room.players.length);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
+  const ticking = nextRoundAt !== null || Object.keys(disconnectedUntil).length > 0;
+  const now = useNow(ticking ? 250 : null);
+  const resultSeconds = isResult && results && nextRoundAt !== null ? secondsUntil(nextRoundAt, now) : null;
+  const currentId = room.currentPlayerId;
+  const currentReconnect = room.phase === 'playing' && currentId && disconnectedUntil[currentId] !== undefined
+    ? secondsUntil(disconnectedUntil[currentId], now)
+    : null;
+  // 與伺服器 forfeitBet 一致：有牌在手且牌局未結算時離開會輸掉下注
+  const leaveForfeits = !!me && me.bet > 0 && me.hand.length > 0
+    && (room.phase === 'playing' || room.phase === 'dealer' || (isResult && !results));
+  // 牌局在確認框開著時結算完畢，離開已不會輸，收起確認框
+  if (confirmingLeave && !leaveForfeits) setConfirmingLeave(false);
+  const myBets = split ? [me?.bet ?? 0, split.bet] : [me?.bet ?? 0];
+
+  const requestLeave = () => {
+    if (leaveForfeits) setConfirmingLeave(true);
+    else onLeaveRoom();
+  };
+  const cancelLeave = useCallback(() => setConfirmingLeave(false), []);
+  const confirmLeave = () => {
+    setConfirmingLeave(false);
+    onLeaveRoom();
+  };
 
   const phaseText = (() => {
     switch (room.phase) {
@@ -127,7 +159,7 @@ export default function GamePage({
         <div className={`max-w-[90rem] mx-auto grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_1fr] items-center gap-x-2 sm:gap-x-4 ${isResult ? 'gap-y-0' : 'gap-y-1'}`}>
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 sm:col-start-1 sm:row-start-1">
             <button
-              onClick={onLeaveRoom}
+              onClick={requestLeave}
               className={`min-h-11 sm:min-h-[3.25rem] px-3 sm:px-7 sm:text-[1.375rem] text-slate-100 border border-[#4f7f66] hover:bg-emerald-900/40 rounded-lg sm:rounded-xl shrink-0 ${PRESS}`}
             >
               &larr; 離開
@@ -186,6 +218,7 @@ export default function GamePage({
                 player={{ ...p, isMe: p.id === player.id }}
                 isCurrentPlayer={room.currentPlayerId === p.id}
                 result={results?.find(r => r.playerId === p.id)}
+                reconnectSeconds={disconnectedUntil[p.id] !== undefined ? secondsUntil(disconnectedUntil[p.id], now) : null}
               />
             ))}
 
@@ -287,7 +320,13 @@ export default function GamePage({
           )}
 
           {room.phase === 'playing' && !isMyTurn && (
-            <Notice>{me?.status === 'waiting' ? '本局觀戰中，' : ''}等待 {currentName} 行動中…</Notice>
+            currentReconnect !== null ? (
+              <Notice>
+                <span data-testid="awaiting-reconnect">{currentName} 斷線了，等待重連（剩 <span className="tabular-nums">{currentReconnect}</span> 秒，逾時移出牌桌）</span>
+              </Notice>
+            ) : (
+              <Notice>{me?.status === 'waiting' ? '本局觀戰中，' : ''}等待 {currentName} 行動中…</Notice>
+            )
           )}
 
           {room.phase === 'dealer' && <Notice>莊家翻牌中…</Notice>}
@@ -329,11 +368,23 @@ export default function GamePage({
                 </button>
               )}
 
+              {resultSeconds !== null && (
+                <p data-testid="next-round-countdown" aria-live="off" className="text-slate-200 sm:text-lg tabular-nums">
+                  {resultSeconds > 0
+                    ? <>結果保留 <span className="text-amber-300 font-bold">{resultSeconds}</span> 秒，之後回到開局前</>
+                    : '正在回到開局前…'}
+                </p>
+              )}
+
               {!isHost && <p className="text-slate-300">等待房主開始下一局…</p>}
             </div>
           )}
         </section>
       </main>
+
+      {confirmingLeave && (
+        <LeaveConfirmDialog bets={myBets} onCancel={cancelLeave} onConfirm={confirmLeave} />
+      )}
 
       <footer className="border-t border-emerald-900/70 px-4 py-3 sm:py-2">
         <p className="max-w-[90rem] mx-auto text-center text-xs sm:text-xl text-slate-400 sm:text-slate-200 tabular-nums">
