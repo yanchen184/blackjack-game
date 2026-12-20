@@ -180,7 +180,8 @@ try {
     await waitFor(async () => (await lobby.isVisible()) || (await isResult(p)) || (await isMyTurn(p)), `${p.alias} 可離開`);
     if (await lobby.isVisible()) continue;
     if (await isMyTurn(p)) await p.page.getByRole('button', { name: '停牌' }).click();
-    await waitFor(() => isResult(p), `${p.alias} 結算`);
+    // 派彩出現前離開仍會判輸並跳確認框，等派彩出現再離開。
+    await waitFor(() => p.page.getByText('本局結果', { exact: true }).isVisible(), `${p.alias} 派彩`);
     await p.page.getByRole('button', { name: '← 離開' }).click();
     await lobby.waitFor({ timeout: TIMEOUT });
   }
