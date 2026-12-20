@@ -10,7 +10,7 @@ import { lobbyLogout, lobbyTicket } from './lobby';
 import LobbyPage from './pages/LobbyPage';
 import GamePage from './pages/GamePage';
 
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 
 const lobbyCredentials = async () => ({ lobbyTicket: await lobbyTicket() });
 
@@ -24,6 +24,9 @@ function App() {
     room,
     rooms,
     results,
+    nextRoundAt,
+    disconnectedUntil,
+    notice,
     balance,
     lastError,
     login,
@@ -74,6 +77,15 @@ function App() {
         </div>
       )}
 
+      {notice && (
+        <div
+          role="status"
+          className="fixed top-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 px-4 py-3 bg-slate-800 text-white border border-orange-400/60 rounded-xl shadow-lg text-center"
+        >
+          {notice}
+        </div>
+      )}
+
       {currentPage === 'login' && (
         <LoginPage onLogin={handleLogin} />
       )}
@@ -97,6 +109,8 @@ function App() {
           player={shownPlayer}
           room={room}
           results={results}
+          nextRoundAt={nextRoundAt}
+          disconnectedUntil={disconnectedUntil}
           connected={connected && loggedIn}
           onStartBetting={startBetting}
           onPlaceBet={placeBet}

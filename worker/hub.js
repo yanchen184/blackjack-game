@@ -14,6 +14,8 @@ const VERSION = '4.1.0';
 const DEFAULT_LOBBY_ORIGIN = 'https://game.yanchen.app';
 const DEFAULT_FIREBASE_PROJECT = 'game-hub-d2bbf';
 const DEFAULT_RECONNECT_TIMEOUT_MS = 30_000;
+/** 結算畫面停留時間；GAME_RESULT 以 nextRoundInMs 告訴前端倒數。 */
+const RESULT_HOLD_MS = 8_000;
 const LOBBY_GAME_ID = 'blackjack';
 const OPEN = 1;
 
@@ -187,8 +189,12 @@ export class BlackjackHub extends DurableObject {
         });
 
         const seat = previous?.roomId ? this.rooms.get(previous.roomId) : null;
+        const mySeat = seat?.players.find((p) => p.id === player.id);
+        if (mySeat) mySeat.disconnectedUntil = null;
         send(ws, { type: 'LOGGED_IN', playerId: player.id, room: seat ? blackjack.getRoomStateForClient(seat, player.id) : null });
-        if (seat && reconnected) this.broadcast(seat.id, { type: 'PLAYER_RECONNECTED', playerId: player.id }, player.id);
+        if (seat && reconnected) {
+          this.broadcast(seat.id, { type: 'PLAYER_RECONNECTED', playerId: player.id, room: blackjack.getRoomStateForClient(seat) }, player.id);
+        }
       })
       .catch((error) => {
         console.error('[Blackjack] Login failed:', error.message);
@@ -210,11 +216,19 @@ export class BlackjackHub extends DurableObject {
     }
     // 保留座位，讓玩家在時限內重新登入接回牌局
     info.ws = null;
-    this.broadcast(info.roomId, { type: 'PLAYER_DISCONNECTED', playerId }, playerId);
+    const room = this.rooms.get(info.roomId);
+    const seat = room?.players.find((p) => p.id === playerId);
+    if (seat) seat.disconnectedUntil = Date.now() + this.reconnectTimeoutMs;
+    this.broadcast(info.roomId, {
+      type: 'PLAYER_DISCONNECTED',
+      playerId,
+      timeoutMs: this.reconnectTimeoutMs,
+      room: room ? blackjack.getRoomStateForClient(room) : undefined,
+    }, playerId);
     info.reconnectTimer = this.later(this.reconnectTimeoutMs, () => {
       if (this.sockets.get(playerId) !== info) return;
       this.sockets.delete(playerId);
-      this.leaveRoom(info.roomId, playerId).catch((error) => console.error(`[Blackjack] Leave failed for ${playerId}:`, error.message));
+      this.leaveRoom(info.roomId, playerId, 'timeout').catch((error) => console.error(`[Blackjack] Leave failed for ${playerId}:`, error.message));
       console.log(`[Blackjack] Player ${playerId} removed after reconnect timeout`);
     });
   }
@@ -292,9 +306,10 @@ export class BlackjackHub extends DurableObject {
   }
 
   /** 移除玩家，讓其餘玩家的牌局繼續。 */
-  async leaveRoom(roomId, playerId) {
+  async leaveRoom(roomId, playerId, reason = 'left') {
     const room = this.rooms.get(roomId);
     if (!room) return;
+    const playerName = room.players.find((p) => p.id === playerId)?.name;
     const generation = this.generation;
     await this.forfeit(room, playerId);
     if (generation !== this.generation || !room.players.some((p) => p.id === playerId)) return;
@@ -304,7 +319,7 @@ export class BlackjackHub extends DurableObject {
       this.rooms.delete(room.id);
       return;
     }
-    this.broadcast(room.id, { type: 'PLAYER_LEFT', playerId, room: blackjack.getRoomStateForClient(room) });
+    this.broadcast(room.id, { type: 'PLAYER_LEFT', playerId, playerName, reason, room: blackjack.getRoomStateForClient(room) });
     if (room.phase === blackjack.PHASE.BETTING && blackjack.allPlayersBet(room)) {
       this.dealRound(room);
     } else if (room.phase === blackjack.PHASE.DEALER && !room.settling) {
@@ -514,11 +529,11 @@ export class BlackjackHub extends DurableObject {
     if (generation !== this.generation) return;
 
     room.settling = false;
-    this.broadcast(room.id, { type: 'GAME_RESULT', results, room: blackjack.getRoomStateForClient(updated) });
+    this.broadcast(room.id, { type: 'GAME_RESULT', results, nextRoundInMs: RESULT_HOLD_MS, room: blackjack.getRoomStateForClient(updated) });
 
-    // 5 秒後回到等待，除非房主已經開了下一局
+    // 停留 RESULT_HOLD_MS 後回到等待，除非房主已經開了下一局
     const { roundNumber } = room;
-    this.later(5000, () => {
+    this.later(RESULT_HOLD_MS, () => {
       if (room.roundNumber === roundNumber) this.resetRound(room);
     });
   }

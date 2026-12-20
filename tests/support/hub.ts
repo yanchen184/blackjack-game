@@ -19,6 +19,10 @@ export interface Message {
   playerId?: string
   room?: RoomState
   results?: GameResult[]
+  nextRoundInMs?: number
+  timeoutMs?: number
+  reason?: string
+  playerName?: string
 }
 
 /** 儲存在 Worker 的玩家紀錄（欄位見 worker/players.js）。 */
@@ -138,8 +142,8 @@ export class Player {
     throw new Error(`${this.id} 沒等到 ${type}，之後收到：${rest.join(', ') || '無'}`)
   }
 
-  async room(type: string): Promise<RoomState> {
-    const { room } = await this.wait(type)
+  async room(type: string, timeout?: number): Promise<RoomState> {
+    const { room } = await this.wait(type, timeout)
     if (!room) throw new Error(`${type} 沒有 room`)
     return room
   }

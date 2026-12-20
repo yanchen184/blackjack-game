@@ -163,7 +163,7 @@ async function playRound(table, tag) {
   }
   step(`[${tag}] 開局餘額 ${table.map((p) => `${p.label}=$${p.startBalance}`).join('、')}，各下注 $10`);
 
-  // 結算畫面只停留 5 秒（worker/hub.js settleRound），看到就立刻截圖、讀結果。
+  // 結算畫面停留 8 秒（worker/hub.js 的 RESULT_HOLD_MS），看到就立刻截圖、讀結果。
   const deadline = Date.now() + 90_000;
   const pending = new Set(table);
   while (pending.size) {

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
-import { startHub, type Hub } from './support/hub'
+import { Player, startHub, type Hub } from './support/hub'
 import { LOBBY_PLAYER_ID, LOBBY_PLAYER_NAME, openWithLobby } from './support/lobby-page'
 
 const SHOTS = 'artifacts/screenshots'
@@ -36,7 +36,7 @@ test('UI-01 從登入玩到結算並回到等待', async ({ page }) => {
   await expect(page.getByText(/贏了 \(\+\$10\)/)).toBeVisible()
   await expect(page.getByText('$1,010').first()).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/result.png` })
-  await expect(page.getByRole('button', { name: '開始遊戲' })).toBeVisible({ timeout: 8000 })
+  await expect(page.getByRole('button', { name: '開始遊戲' })).toBeVisible({ timeout: 12_000 })
 })
 
 test('UI-02 公布結果後才能按「下一局」，按下後可再玩完一局', async ({ page }) => {
@@ -127,3 +127,84 @@ for (const view of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobi
     await page.screenshot({ path: `${SHOTS}/split-result-${view.name}.png` })
   })
 }
+
+async function expectTouchTarget(page: Page, name: string): Promise<void> {
+  const box = await page.getByRole('button', { name }).boundingBox()
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(44)
+}
+
+test('UI-08 牌局中離開要先確認並說明會輸掉下注，分牌時兩手都輸；開局前離開不用確認', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await enterLobby(page, '8 8 10 7 3 10 K')
+  await page.getByRole('button', { name: '+ 建立房間' }).click()
+  await page.getByRole('button', { name: '← 離開' }).click()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '+ 建立房間' })).toBeVisible()
+
+  await page.getByRole('button', { name: '+ 建立房間' }).click()
+  await page.getByRole('button', { name: '開始遊戲' }).click()
+  await page.getByRole('button', { name: '下注 $10' }).click()
+  await page.getByRole('button', { name: '← 離開' }).click()
+  const dialog = page.getByRole('alertdialog', { name: '牌局進行中，確定離開？' })
+  await expect(dialog).toContainText('本局下注 $10 會直接判輸')
+  await expectTouchTarget(page, '留下來')
+  await expectTouchTarget(page, '確認離開')
+  await page.getByRole('button', { name: '留下來' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await page.getByRole('button', { name: '分牌' }).click()
+  await page.getByRole('button', { name: '← 離開' }).click()
+  await expect(dialog).toContainText('兩手 $10＋$10 都會判輸，共輸掉 $20')
+  await page.screenshot({ path: `${SHOTS}/leave-confirm-mobile.png` })
+  await page.getByRole('button', { name: '確認離開' }).click()
+  await expect(page.getByRole('button', { name: '+ 建立房間' })).toBeVisible()
+  await expect(page.getByText('$980').first()).toBeVisible()
+})
+
+test('UI-09 結算畫面倒數 8 秒，倒數中結果保留，時間到才回到開局前', async ({ page }) => {
+  await enterLobby(page, '10 8 10 9')
+  await playToStand(page)
+  const countdown = page.getByTestId('next-round-countdown')
+  await expect(countdown).toHaveText(/結果保留 [78] 秒，之後回到開局前/)
+  await page.screenshot({ path: `${SHOTS}/result-countdown.png` })
+  await expect(countdown).toHaveText(/結果保留 [1-3] 秒/, { timeout: 8_000 })
+  await expect(page.getByText(`${LOBBY_PLAYER_NAME}: 輸了 (-$10)`)).toBeVisible()
+  await expect(page.getByRole('button', { name: '下一局' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '開始遊戲' })).toBeVisible({ timeout: 6_000 })
+  await expect(countdown).toHaveCount(0)
+})
+
+test('UI-10 同桌玩家斷線時座位顯示保留秒數，輪到他顯示等待重連，重連後消失，逾時移出有提示', async ({ page }) => {
+  await enterLobby(page, '10 8 10 7 10 9')
+  await page.getByRole('button', { name: '+ 建立房間' }).click()
+  await expect(page.getByRole('button', { name: '開始遊戲' })).toBeVisible()
+  const roomId = (await page.locator('h1').textContent())?.trim().split(/\s+/).pop() ?? ''
+  let other = await Player.login('test-b')
+  other.send('JOIN_ROOM', { roomId })
+  const otherName = (await other.room('ROOM_JOINED')).players.find((p) => p.id === 'test-b')?.name ?? ''
+  expect(otherName).not.toBe('')
+  await expect(page.getByText(otherName).first()).toBeVisible()
+  await page.getByRole('button', { name: '開始遊戲' }).click()
+  await other.wait('BETTING_STARTED')
+  other.send('PLACE_BET', { amount: 10 })
+  await page.getByRole('button', { name: '下注 $10' }).click()
+
+  other.close()
+  const badge = page.getByTestId('reconnect-badge')
+  await expect(badge).toHaveText(/斷線中 [34] 秒/)
+  await page.getByRole('button', { name: '停牌' }).click()
+  await expect(badge).toHaveText(/等待重連 \d 秒/)
+  await expect(page.getByTestId('awaiting-reconnect')).toContainText(`${otherName} 斷線了，等待重連`)
+  await page.screenshot({ path: `${SHOTS}/player-disconnected.png` })
+
+  other = await Player.login('test-b')
+  await expect(badge).toHaveCount(0)
+  await expect(page.getByTestId('awaiting-reconnect')).toHaveCount(0)
+
+  other.close()
+  await expect(badge).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: `${otherName} 斷線逾時，已移出牌桌` })).toBeVisible({ timeout: 8_000 })
+  await expect(badge).toHaveCount(0)
+  await expect(page.getByText(/贏了|輸了|平手/).first()).toBeVisible()
+})

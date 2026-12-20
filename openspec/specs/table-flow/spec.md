@@ -28,11 +28,15 @@ SHALL 只有房主能開始；下注須在 10～500 元與餘額內。
 - **THEN** 拒絕加入
 
 ### Requirement: 下一局
-結算 5 秒後 SHALL 回到等待，房主可再開一局。
+公布結果後 SHALL 保留結果 8 秒（`worker/hub.js` 的 `RESULT_HOLD_MS`，`GAME_RESULT.nextRoundInMs` 告知畫面），畫面倒數剩餘秒數，倒數中結果不被清掉；房主可提前按「下一局」，時間到回到等待，房主可再開一局。
 
 #### Scenario: 再開一局（ROOM-04）
 - **WHEN** 回到等待後房主開始
-- **THEN** 進入第 2 局下注
+- **THEN** 進入第 2 局下注；`GAME_RESULT.nextRoundInMs` 為 8000，`ROUND_RESET` 在結算後至少 7.5 秒才到
+
+#### Scenario: 結算倒數（UI-09）
+- **WHEN** 單人打到公布結果
+- **THEN** 顯示「結果保留 N 秒，之後回到開局前」從 8 倒數，倒數到 1～3 秒時結果與「下一局」仍在；時間到出現「開始遊戲」、倒數消失
 
 ### Requirement: 下注金額
 下注 SHALL 是整數。
@@ -53,7 +57,7 @@ SHALL 只有房主能開始；下注須在 10～500 元與餘額內。
 - **THEN** 可以再玩完一局
 
 ### Requirement: 立刻開新局
-結算後 5 秒內開的新局 SHALL 不受上一局的計時器影響。
+結算後 8 秒內開的新局 SHALL 不受上一局的計時器影響。
 
 #### Scenario: 打完新局（ROOM-06）
 - **WHEN** 結算後馬上開始
@@ -103,26 +107,34 @@ Game Hub 不再保留座位時，畫面重連後 SHALL 回到大廳。
 - **THEN** 回到大廳，可再建立房間
 
 ### Requirement: 斷線保留座位
-斷線的玩家 SHALL 保留座位 30 秒（Game Hub 的 `RECONNECT_CONFIG.TIMEOUT_MS`，可由環境變數 `RECONNECT_TIMEOUT_MS` 調整），期間同桌玩家收到 `PLAYER_DISCONNECTED`。保留時間內重新登入 SHALL 回到原牌局，同桌玩家收到 `PLAYER_RECONNECTED`；超過保留時間 SHALL 依「離開後牌局繼續」移出房間。保留期間輪次停在斷線的玩家身上。
+斷線的玩家 SHALL 保留座位 30 秒（Game Hub 的 `RECONNECT_CONFIG.TIMEOUT_MS`，可由環境變數 `RECONNECT_TIMEOUT_MS` 調整），期間同桌玩家收到 `PLAYER_DISCONNECTED`。保留時間內重新登入 SHALL 回到原牌局，同桌玩家收到 `PLAYER_RECONNECTED`；超過保留時間 SHALL 依「離開後牌局繼續」移出房間，同桌玩家收到 `PLAYER_LEFT`（`reason: 'timeout'`）。保留期間輪次停在斷線的玩家身上。房間狀態的玩家帶 `reconnectMs`（剩餘保留毫秒，未斷線為 null）；畫面 SHALL 在斷線玩家座位顯示「斷線中 N 秒」，輪到他時顯示「等待重連 N 秒」與「等待重連（剩 N 秒，逾時移出牌桌）」提示，重連後拿掉；逾時移出時顯示「某某 斷線逾時，已移出牌桌」。
 
 #### Scenario: 保留時間內重連（ROOM-13）
 - **WHEN** 兩人同桌，輪到的第一位斷線後在保留時間內重新登入
-- **THEN** 登入回應帶回原房間且仍輪到他；停牌後輪到第二位，該局兩人一起結算，沒有人被移出
+- **THEN** 同桌收到 `PLAYER_DISCONNECTED`（帶 `timeoutMs`），房間狀態的 `reconnectMs` 在保留時間內；登入回應帶回原房間且仍輪到他，`PLAYER_RECONNECTED` 的房間狀態 `reconnectMs` 為 null；停牌後輪到第二位，該局兩人一起結算，沒有人被移出
 
 #### Scenario: 超過保留時間（ROOM-14）
 - **WHEN** 輪到的第一位斷線且超過保留時間
-- **THEN** 同桌玩家收到 `PLAYER_LEFT`，輪次交給第二位；第一位再登入時沒有房間，要牌回「Not in a room」
+- **THEN** 同桌玩家收到 `PLAYER_LEFT`（`reason: 'timeout'`），輪次交給第二位；第一位再登入時沒有房間，要牌回「Not in a room」
 
 #### Scenario: 從畫面重連（UI-05）
 - **WHEN** 單人牌局中瀏覽器的連線中斷，畫面自動重連
 - **THEN** 回到原牌局，可以停牌並看到結算
 
+#### Scenario: 同桌看到斷線（UI-10）
+- **WHEN** 兩人同桌，第二位關閉連線，之後重新登入；再關一次並超過保留時間
+- **THEN** 第二位座位顯示「斷線中」與秒數，輪到他時顯示「等待重連」；重新登入後標示消失；逾時後出現「斷線逾時，已移出牌桌」提示、座位移除、該局照常結算
+
 ### Requirement: 離開即放棄下注
-牌局中離開（含斷線超過保留時間）的玩家 SHALL 輸掉本局下注，記一場輸，輪次交給下一位。
+牌局中離開（含斷線超過保留時間）的玩家 SHALL 輸掉本局下注，記一場輸，輪次交給下一位。畫面上，有下注且已發牌、結果尚未公布時按「離開」SHALL 先跳確認框，說明會輸掉的金額（分牌時寫明兩手都輸與合計），按鈕至少 44px；「留下來」或 Esc 取消。其他時候按「離開」直接離開。
 
 #### Scenario: 發牌後離開（ROOM-16）
 - **WHEN** 兩人同桌，第一位發牌後離開
 - **THEN** 餘額 990、戰績 1 場 1 輸，輪到第二位
+
+#### Scenario: 從畫面離開（UI-08）
+- **WHEN** 390 寬，開局前按「離開」；另開一桌在自己回合按「離開」；分牌後再按「離開」並確認
+- **THEN** 開局前直接回大廳；牌局中跳出「牌局進行中，確定離開？」與「本局下注 $10 會直接判輸」，兩顆按鈕至少 44px，「留下來」關閉；分牌後顯示「兩手 $10＋$10 都會判輸，共輸掉 $20」，確認後回大廳、餘額 $980
 
 ### Requirement: 莊家回合不能加入
 莊家翻牌到結算之間 SHALL 拒絕加入房間，結果只含本局玩家。
@@ -184,12 +196,11 @@ Game Hub 不再保留座位時，畫面重連後 SHALL 回到大廳。
 | 條件 | 證據 | 狀態 |
 |---|---|---|
 | ROOM-01～ROOM-20 | `tests/protocol.spec.ts` | 通過 |
-| UI-01、UI-02、UI-04、UI-05、UI-06 | `tests/ui.spec.ts` | 通過 |
+| UI-01、UI-02、UI-04～UI-06、UI-08～UI-10 | `tests/ui.spec.ts` | 通過 |
 | SCREEN-1440、SCREEN-390 | `tests/screens.spec.ts` | 通過 |
 | PIXEL-1440、PIXEL-390 | `tests/pixel-match.spec.ts`、`docs/pixel-match/README.md` | 通過（需 `PIXEL_MATCH=1`） |
 
 讀碼得出、未實測：
 
-- 畫面不處理 `PLAYER_DISCONNECTED`、`PLAYER_RECONNECTED`，同桌玩家看不出誰斷線。
-- 斷線的玩家輪到自己時，同桌最多等 30 秒才換人。
+- 斷線的玩家輪到自己時，同桌最多等 30 秒才換人（測試把保留時間設為 4 秒）。
 

@@ -46,6 +46,8 @@ export interface Player {
   splitHand?: SplitHand | null;
   /** 目前輪到的手：0 = 第一手，1 = 分牌後的第二手。 */
   activeHand?: 0 | 1;
+  /** 斷線保留中的剩餘毫秒；連線中為 null。 */
+  reconnectMs?: number | null;
   isMe?: boolean;
 }
 
@@ -154,6 +156,8 @@ export type WSMessageType =
   // Player events
   | 'PLAYER_JOINED'
   | 'PLAYER_LEFT'
+  | 'PLAYER_DISCONNECTED'
+  | 'PLAYER_RECONNECTED'
   // Game flow
   | 'START_BETTING'
   | 'BETTING_STARTED'
@@ -199,6 +203,11 @@ export interface WSMessage {
   /** ERROR 的分類，例如 LOBBY_TICKET_INVALID。 */
   code?: string;
   message?: string;
+  /** GAME_RESULT：距離伺服器自動回到等待的毫秒數。 */
+  nextRoundInMs?: number;
+  /** PLAYER_LEFT：timeout 表示斷線逾時被移出。 */
+  reason?: 'left' | 'timeout';
+  playerName?: string;
 }
 
 // App state

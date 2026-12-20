@@ -611,6 +611,8 @@ function getRoomStateForClient(room, playerId = null) {
       isReady: p.isReady,
       splitHand: p.splitHand,
       activeHand: p.activeHand,
+      // 斷線保留中的剩餘毫秒，連線中為 null
+      reconnectMs: p.disconnectedUntil ? Math.max(0, p.disconnectedUntil - Date.now()) : null,
       isMe: p.id === playerId
     })),
     dealer: {
