@@ -19,7 +19,7 @@ mkdirSync(outDir, { recursive: true });
 const players = [
   { key: 'a', label: '玩家 A・桌機 1440', viewport: { width: 1440, height: 900 }, isMobile: false },
   { key: 'b', label: '玩家 B・手機 390', viewport: { width: 390, height: 844 }, isMobile: true },
-].map((p) => ({ ...p, ...accounts[p.key], pages: [] }));
+].map((p) => ({ ...p, ...accounts[p.key], alias: `玩家 ${p.key.toUpperCase()}`, pages: [] }));
 
 const events = { players: {}, captions: [], marks: [], result: [], errors: [] };
 const caption = (text) => { events.captions.push({ t: Date.now(), text }); console.log(`▶ ${text}`); };
@@ -52,6 +52,26 @@ const initScript = () => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
   else install();
   new MutationObserver(install).observe(document, { childList: true, subtree: true });
+};
+
+// 畫面上的大廳顯示名稱換成「玩家 A／B」，影片不露出帳號。
+const aliasScript = (pairs) => {
+  const swap = (node) => {
+    let text = node.nodeValue;
+    for (const [from, to] of pairs) text = text.split(from).join(to);
+    if (text !== node.nodeValue) node.nodeValue = text;
+  };
+  const walk = (root) => {
+    if (root.nodeType === Node.TEXT_NODE) return swap(root);
+    const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = it.nextNode(); n; n = it.nextNode()) swap(n);
+  };
+  new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === 'characterData') swap(r.target);
+      else r.addedNodes.forEach(walk);
+    }
+  }).observe(document, { childList: true, subtree: true, characterData: true });
 };
 
 async function moveTo(page, locator) {
@@ -93,6 +113,7 @@ async function openLobby(browser, p) {
     deviceScaleFactor: 1, recordVideo: { dir: path.join(outDir, p.key), size: p.viewport },
   });
   await p.context.addInitScript(initScript);
+  await p.context.addInitScript(aliasScript, players.map((q) => [q.name, q.alias]));
   p.context.on('page', (page) => {
     p.pages.push({ page, t: Date.now() });
     page.on('pageerror', (e) => events.errors.push(`${p.key} pageerror: ${e.message}`));
@@ -121,7 +142,7 @@ async function openGame(p) {
   const [gamePage] = await Promise.all([p.context.waitForEvent('page'), click(p.page, play)]);
   p.page = gamePage;
   await gamePage.waitForURL(`${GAME}/**`, { timeout: TIMEOUT });
-  const enter = gamePage.getByRole('button', { name: `以大廳帳號「${p.name}」進入` });
+  const enter = gamePage.getByRole('button', { name: `以大廳帳號「${p.alias}」進入` });
   await enter.waitFor({ timeout: TIMEOUT });
   mark(p, 'game-login');
   await pause(1500);
@@ -145,10 +166,10 @@ async function playRound([a, b]) {
 
   caption('玩家 B 重新整理房間列表，加入同一桌');
   await click(b.page, b.page.getByRole('button', { name: '重新整理' }));
-  const row = b.page.locator('div', { hasText: `房主: ${a.name}` }).filter({ has: b.page.getByRole('button', { name: '加入' }) }).last();
+  const row = b.page.getByRole('listitem').filter({ hasText: `房主 ${a.alias}` }).last();
   await click(b.page, row.getByRole('button', { name: '加入' }));
   await b.page.getByText(roomTitle).first().waitFor({ timeout: TIMEOUT });
-  await a.page.getByText(b.name).first().waitFor({ timeout: TIMEOUT });
+  await a.page.getByText(b.alias).first().waitFor({ timeout: TIMEOUT });
   await pause(2000);
 
   caption('房主開始遊戲');
@@ -176,7 +197,7 @@ async function playRound([a, b]) {
     for (const p of [a, b]) {
       if (!pending.has(p)) continue;
       if (await p.page.getByRole('heading', { name: '本局結束！' }).isVisible()) {
-        const line = (await p.page.getByText(new RegExp(`^${p.name}: `)).first().textContent()).trim();
+        const line = (await p.page.getByText(new RegExp(`^${p.alias}: `)).first().textContent()).trim();
         p.result = line;
         mark(p, 'result');
         pending.delete(p);
@@ -200,7 +221,7 @@ async function playRound([a, b]) {
     }
     await pause(150);
   }
-  events.result = [a, b].map((p) => ({ player: p.key, line: p.result.replace(p.name, p.key === 'a' ? '玩家 A' : '玩家 B') }));
+  events.result = [a, b].map((p) => ({ player: p.key, line: p.result }));
   caption(`結算：${events.result.map((r) => r.line).join('、')}`);
   await pause(5000);
 }

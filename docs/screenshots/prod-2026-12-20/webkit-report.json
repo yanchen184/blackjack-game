@@ -1,0 +1,67 @@
+{
+  "mode": "card",
+  "browser": "webkit",
+  "run": "073gm",
+  "outDir": "C:\\Users\\user\\orca\\workspaces\\blackjack-game\\snailfish\\artifacts\\prod\\card-webkit-073gm",
+  "steps": [
+    "desktop-1440 以「<a>」進入 21 點（card）",
+    "mobile-390 以「<b>」進入 21 點（card）",
+    "[solo-a] desktop-1440 建立 房間 OF5Q0Y",
+    "[solo-a] 開局餘額 desktop-1440=$980，各下注 $10",
+    "[solo-a] desktop-1440 結算「<a>: 輸了 (-$10)」，餘額 $980 → $970",
+    "[solo-b] mobile-390 建立 房間 GBPFW1",
+    "[solo-b] 開局餘額 mobile-390=$980，各下注 $10",
+    "[solo-b] mobile-390 結算「<b>: 平手」，餘額 $980 → $980",
+    "[duo] desktop-1440 建立 房間 X7PPAR",
+    "[duo] mobile-390 加入同一桌 房間 X7PPAR，雙方看得到彼此",
+    "[duo] 開局餘額 desktop-1440=$970、mobile-390=$980，各下注 $10",
+    "[duo] desktop-1440 結算「<a>: 贏了 (+$10)」，餘額 $970 → $980",
+    "[duo] mobile-390 結算「<b>: 贏了 (+$10)」，餘額 $980 → $990",
+    "desktop-1440 登出，大廳 /api/session user=null",
+    "mobile-390 登出，大廳 /api/session user=null"
+  ],
+  "errors": [],
+  "console": [],
+  "failedRequests": [],
+  "ok": true,
+  "results": [
+    {
+      "label": "desktop-1440",
+      "rounds": [
+        {
+          "tag": "solo-a",
+          "line": "<a>: 輸了 (-$10)",
+          "payout": -10,
+          "startBalance": 980,
+          "balance": "$970"
+        },
+        {
+          "tag": "duo",
+          "line": "<a>: 贏了 (+$10)",
+          "payout": 10,
+          "startBalance": 970,
+          "balance": "$980"
+        }
+      ]
+    },
+    {
+      "label": "mobile-390",
+      "rounds": [
+        {
+          "tag": "solo-b",
+          "line": "<b>: 平手",
+          "payout": 0,
+          "startBalance": 980,
+          "balance": "$980"
+        },
+        {
+          "tag": "duo",
+          "line": "<b>: 贏了 (+$10)",
+          "payout": 10,
+          "startBalance": 980,
+          "balance": "$990"
+        }
+      ]
+    }
+  ]
+}
