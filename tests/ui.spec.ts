@@ -30,6 +30,7 @@ async function playToStand(page: Page): Promise<void> {
 
 test('UI-01 從登入玩到結算並回到等待', async ({ page }) => {
   await enterLobby(page, 'K Q 10 9')
+  await expect(page.getByText('可加倍、分牌一次，不提供保險／投降')).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/lobby.png` })
   await playToStand(page)
   await expect(page.getByText(/贏了 \(\+\$10\)/)).toBeVisible()

@@ -30,7 +30,7 @@ const PHASE_LABEL: Record<string, { text: string; tone: string }> = {
 const RULES = [
   'Blackjack 賠 3:2',
   '莊家 17 點停牌',
-  '可加倍，不可分牌／保險／投降',
+  '可加倍、分牌一次，不提供保險／投降',
 ];
 
 const PRESS = 'active:scale-[0.98] transition-[transform,background-color,opacity] duration-100 disabled:active:scale-100';

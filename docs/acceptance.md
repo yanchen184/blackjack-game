@@ -73,7 +73,17 @@
 
 ## 4. 正式站
 
-合併、部署後，從 `https://game.yanchen.app` 用兩個既有帳號跑一局：`node scripts/prod-accept.mjs`。帳號檔不進 repo、不印密碼。
+合併、部署後，從 `https://game.yanchen.app` 用兩個既有帳號跑：`LIVE_ACCOUNTS_FILE=<帳號檔> BROWSER=<chromium|firefox|webkit> node scripts/prod-accept.mjs card`。帳號檔不進 repo、不印密碼。每次跑兩人各自一局、同桌一局，記錄 console error 與失敗請求；兩次之間隔 40 秒以上（斷線保留 30 秒）。
+
+2026-12-20 結果（大廳卡片進入，桌機 1440＋手機 390）：
+
+| 引擎 | 局數 | console error | 失敗請求 | 結果 |
+|---|---|---|---|---|
+| chromium | 3 | 0 | 0 | 通過 |
+| firefox | 3 | 0 | 0 | 通過 |
+| webkit | 3 | 0 | 0 | 通過 |
+
+證據：`docs/screenshots/prod-2026-12-20/`（結算截圖與 `*-report.json`，名稱與結算列已遮蓋，報告中名稱換成 `<a>`、`<b>`）。
 
 ## 5. 影片
 
@@ -81,10 +91,10 @@
 
 | 影片 | 長度 | 網址 |
 |---|---|---|
-| 驗收影片（一局完整流程，沒有剪接） | 69.9 秒 | <https://blackjack.yanchen.app/media/blackjack-acceptance.mp4> |
-| 宣傳影片（標題卡、剪接、字幕） | 61.1 秒 | <https://blackjack.yanchen.app/media/blackjack-promo.mp4> |
+| 驗收影片（一局完整流程，沒有剪接） | 60.0 秒 | <https://blackjack.yanchen.app/media/blackjack-acceptance.mp4> |
+| 宣傳影片（標題卡、剪接、字幕） | 53.9 秒 | <https://blackjack.yanchen.app/media/blackjack-promo.mp4> |
 
-兩支都是正式站真實畫面：左邊桌機 1440、右邊手機 390，從大廳登入打到結算。帳號欄位已遮蓋。重錄：
+兩支都是正式站真實畫面：左邊桌機 1440、右邊手機 390，從大廳登入打到結算。帳號欄位已遮蓋，畫面上的大廳名稱換成「玩家 A」「玩家 B」。2026-12-20 重錄（`artifacts/video/run-1220`）。重錄：
 
 1. `ACCOUNTS_FILE=<帳號檔> node scripts/video/record.mjs artifacts/video/<run>`
 2. `FFMPEG=<ffmpeg 路徑> node scripts/video/compose.mjs artifacts/video/<run>`

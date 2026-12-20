@@ -1,0 +1,67 @@
+{
+  "mode": "card",
+  "browser": "chromium",
+  "run": "03uoy",
+  "outDir": "C:\\Users\\user\\orca\\workspaces\\blackjack-game\\snailfish\\artifacts\\prod\\card-chromium-03uoy",
+  "steps": [
+    "desktop-1440 以「<a>」進入 21 點（card）",
+    "mobile-390 以「<b>」進入 21 點（card）",
+    "[solo-a] desktop-1440 建立 房間 TSPF4X",
+    "[solo-a] 開局餘額 desktop-1440=$1000，各下注 $10",
+    "[solo-a] desktop-1440 結算「<a>: 輸了 (-$10)」，餘額 $1000 → $990",
+    "[solo-b] mobile-390 建立 房間 67XTUX",
+    "[solo-b] 開局餘額 mobile-390=$1000，各下注 $10",
+    "[solo-b] mobile-390 結算「<b>: 輸了 (-$10)」，餘額 $1000 → $990",
+    "[duo] desktop-1440 建立 房間 J4YVE9",
+    "[duo] mobile-390 加入同一桌 房間 J4YVE9，雙方看得到彼此",
+    "[duo] 開局餘額 desktop-1440=$990、mobile-390=$990，各下注 $10",
+    "[duo] desktop-1440 結算「<a>: 贏了 (+$10)」，餘額 $990 → $1,000",
+    "[duo] mobile-390 結算「<b>: 贏了 (+$10)」，餘額 $990 → $1,000",
+    "desktop-1440 登出，大廳 /api/session user=null",
+    "mobile-390 登出，大廳 /api/session user=null"
+  ],
+  "errors": [],
+  "console": [],
+  "failedRequests": [],
+  "ok": true,
+  "results": [
+    {
+      "label": "desktop-1440",
+      "rounds": [
+        {
+          "tag": "solo-a",
+          "line": "<a>: 輸了 (-$10)",
+          "payout": -10,
+          "startBalance": 1000,
+          "balance": "$990"
+        },
+        {
+          "tag": "duo",
+          "line": "<a>: 贏了 (+$10)",
+          "payout": 10,
+          "startBalance": 990,
+          "balance": "$1,000"
+        }
+      ]
+    },
+    {
+      "label": "mobile-390",
+      "rounds": [
+        {
+          "tag": "solo-b",
+          "line": "<b>: 輸了 (-$10)",
+          "payout": -10,
+          "startBalance": 1000,
+          "balance": "$990"
+        },
+        {
+          "tag": "duo",
+          "line": "<b>: 贏了 (+$10)",
+          "payout": 10,
+          "startBalance": 990,
+          "balance": "$1,000"
+        }
+      ]
+    }
+  ]
+}
